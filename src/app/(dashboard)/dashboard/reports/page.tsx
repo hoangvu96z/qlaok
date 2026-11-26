@@ -1202,7 +1202,7 @@ export default function OrdersReportAndExportPage() {
               setRangeMode('single_day');
               setActiveViewTab('orders_list');
             }}
-            className="rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-black text-slate-800 hover:bg-emerald-600 hover:text-white transition whitespace-nowrap"
+            className="min-h-8 rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-black text-slate-800 hover:bg-emerald-700 hover:text-white transition whitespace-nowrap"
           >
             {tx('Xem chi tiết ngày →', 'View day details →')}
           </button>
@@ -1502,9 +1502,9 @@ export default function OrdersReportAndExportPage() {
                 key={preset.id}
                 type="button"
                 onClick={() => setRangeMode(preset.id as DateRangeMode)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                className={`min-h-9 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
                   rangeMode === preset.id
-                    ? 'bg-emerald-600 text-white shadow-xs'
+                    ? 'bg-emerald-700 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -1518,7 +1518,7 @@ export default function OrdersReportAndExportPage() {
               <button
                 type="button"
                 onClick={() => setSingleDate((d) => shiftDateKey(d, -1))}
-                className="rounded-lg bg-white p-1 text-slate-700 hover:bg-slate-100 border border-slate-200"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg bg-white p-1 text-slate-700 hover:bg-slate-100 border border-slate-200"
                 title={tx('Ngày hôm trước', 'Previous day')}
                 aria-label={tx('Ngày hôm trước', 'Previous day')}
               >
@@ -1526,6 +1526,7 @@ export default function OrdersReportAndExportPage() {
               </button>
               <input
                 type="date"
+                aria-label={tx('Ngày báo cáo', 'Report date')}
                 value={singleDate}
                 onChange={(e) => setSingleDate(e.target.value)}
                 className="rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-xs font-black text-slate-900 focus:border-emerald-600 focus:outline-none"
@@ -1533,7 +1534,7 @@ export default function OrdersReportAndExportPage() {
               <button
                 type="button"
                 onClick={() => setSingleDate((d) => shiftDateKey(d, 1))}
-                className="rounded-lg bg-white p-1 text-slate-700 hover:bg-slate-100 border border-slate-200"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg bg-white p-1 text-slate-700 hover:bg-slate-100 border border-slate-200"
                 title={tx('Ngày tiếp theo', 'Next day')}
                 aria-label={tx('Ngày tiếp theo', 'Next day')}
               >
@@ -1550,6 +1551,7 @@ export default function OrdersReportAndExportPage() {
                 </span>
                 <input
                   type="date"
+                  aria-label={tx('Từ ngày', 'From date')}
                   value={customFrom}
                   onChange={(e) => setCustomFrom(e.target.value)}
                   className="rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-xs font-black text-slate-900 focus:border-emerald-600 focus:outline-none"
@@ -1562,6 +1564,7 @@ export default function OrdersReportAndExportPage() {
                 </span>
                 <input
                   type="date"
+                  aria-label={tx('Đến ngày', 'To date')}
                   value={customTo}
                   onChange={(e) => setCustomTo(e.target.value)}
                   className="rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-xs font-black text-slate-900 focus:border-emerald-600 focus:outline-none"
@@ -1577,6 +1580,7 @@ export default function OrdersReportAndExportPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
+              aria-label={tx('Tìm đơn hàng', 'Search orders')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={tx(
@@ -1590,6 +1594,7 @@ export default function OrdersReportAndExportPage() {
           <div className="flex items-center gap-1.5">
             <Filter className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             <select
+              aria-label={tx('Trạng thái đơn hàng', 'Order status')}
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as ReportStatusFilter)
@@ -1622,6 +1627,7 @@ export default function OrdersReportAndExportPage() {
 
           <div>
             <select
+              aria-label={tx('Trạng thái thanh toán', 'Payment status')}
               value={paymentStatusFilter}
               onChange={(e) =>
                 setPaymentStatusFilter(
@@ -1647,6 +1653,7 @@ export default function OrdersReportAndExportPage() {
 
           <div>
             <select
+              aria-label={tx('Phương thức thanh toán', 'Payment method')}
               value={paymentMethodFilter}
               onChange={(e) =>
                 setPaymentMethodFilter(
@@ -1669,6 +1676,7 @@ export default function OrdersReportAndExportPage() {
 
           <div>
             <select
+              aria-label={tx('Nguồn đơn hàng', 'Order source')}
               value={sourceFilter}
               onChange={(e) =>
                 setSourceFilter(e.target.value as ReportSourceFilter)

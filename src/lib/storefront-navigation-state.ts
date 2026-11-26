@@ -17,12 +17,14 @@ import {
   buildStorefrontTableQueryKey,
   buildTableQrVerificationKey,
   createScopedTableQrVerification,
+  isTakeawayTableLabel,
   resolveScopedTableQrVerification,
   resolveStorefrontCanonicalRedirect,
   serializeStorefrontSearchParams,
   type ScopedTableQrVerification,
   type StorefrontSearchParamsInput,
 } from '@/lib/table-helpers';
+import { isStorefrontReadOnlyPreview } from '@/lib/storefront-preview';
 
 export function normalizeStorefrontSlug(slug?: string | null): string {
   return (slug ?? '').trim().toLowerCase();
@@ -213,6 +215,7 @@ export function resolveStorefrontDoorRenderState(
 
 export interface StorefrontDoorCoordinatorOptions {
   initialSlug?: string;
+  readOnlyPreview?: boolean;
   fetchImpl?: typeof fetch;
   onReplaceUrl?: (url: string) => void;
   detectLocale?: (
@@ -292,6 +295,8 @@ export function createStorefrontDoorCoordinator(
   let activeNormalizedSlug = normalizeStorefrontSlug(initialRawSlug);
   let activeSearchParams = '';
   let activeLangParam: string | null = null;
+  let activeReadOnlyPreview = Boolean(options.readOnlyPreview);
+  const readOnlySeenPopupShopIds = new Set<string>();
   let hasNavigatedOnce = false;
   let requestSeq = 0;
   let inFlightNormalizedSlug: string | null = null;
@@ -443,7 +448,9 @@ export function createStorefrontDoorCoordinator(
 
         const popupCfg = loadedShop.theme_config?.welcomePopup;
         if (popupCfg?.enabled && popupCfg.title?.trim()) {
-          nextPopupOpen = !hasSeenWelcomePopup(loadedShop.id);
+          nextPopupOpen = activeReadOnlyPreview
+            ? !readOnlySeenPopupShopIds.has(loadedShop.id)
+            : !hasSeenWelcomePopup(loadedShop.id);
         } else {
           nextPopupOpen = false;
         }
@@ -469,6 +476,7 @@ export function createStorefrontDoorCoordinator(
       }
 
       if (
+        !activeReadOnlyPreview &&
         shouldInitializeForShop &&
         lastTrackedScanShopId !== loadedShop.id
       ) {
@@ -533,6 +541,9 @@ export function createStorefrontDoorCoordinator(
         route.langParam !== undefined
           ? route.langParam
           : new URLSearchParams(nextSearchParams).get('lang');
+      const nextReadOnlyPreview =
+        Boolean(options.readOnlyPreview) ||
+        isStorefrontReadOnlyPreview(nextSearchParams);
 
       if (!hasNavigatedOnce) {
         hasNavigatedOnce = true;
@@ -540,6 +551,7 @@ export function createStorefrontDoorCoordinator(
         activeNormalizedSlug = nextNormalized;
         activeSearchParams = nextSearchParams;
         activeLangParam = nextLangParam;
+        activeReadOnlyPreview = nextReadOnlyPreview;
         return load({ requestedSlug: nextRawSlug, isInitial: true });
       }
 
@@ -559,6 +571,7 @@ export function createStorefrontDoorCoordinator(
         activeNormalizedSlug = nextNormalized;
         activeSearchParams = nextSearchParams;
         activeLangParam = nextLangParam;
+        activeReadOnlyPreview = nextReadOnlyPreview;
 
         if (canonicalizing) {
           setState({
@@ -579,6 +592,7 @@ export function createStorefrontDoorCoordinator(
       activeRawSlug = nextRawSlug;
       activeSearchParams = nextSearchParams;
       activeLangParam = nextLangParam;
+      activeReadOnlyPreview = nextReadOnlyPreview;
 
       const hasSettledMatchingShop = isStorefrontShopMatchingSlug({
         shop: state.shop,
@@ -641,7 +655,11 @@ export function createStorefrontDoorCoordinator(
         ? state.shop
         : null;
       if (activeShop?.id) {
-        markWelcomePopupSeen(activeShop.id);
+        if (activeReadOnlyPreview) {
+          readOnlySeenPopupShopIds.add(activeShop.id);
+        } else {
+          markWelcomePopupSeen(activeShop.id);
+        }
       }
       if (state.isPromoPopupOpen) {
         setState({
@@ -760,6 +778,7 @@ export function resolveStorefrontMenuRenderState(
 
 export interface StorefrontMenuCoordinatorOptions {
   initialSlug?: string;
+  readOnlyPreview?: boolean;
   fetchImpl?: typeof fetch;
   onReplaceUrl?: (url: string) => void;
   detectLocale?: (
@@ -852,6 +871,8 @@ export function createStorefrontMenuCoordinator(
   let activeTableParam = '';
   let activeLangParam: string | null = null;
   let activeSrcParam: string | null = null;
+  let activeReadOnlyPreview = Boolean(options.readOnlyPreview);
+  const readOnlySeenPopupShopIds = new Set<string>();
   let activeVerificationKey = buildTableQrVerificationKey({
     shopSlug: initialRawSlug,
     tableId: '',
@@ -1115,7 +1136,9 @@ export function createStorefrontMenuCoordinator(
 
         const popupCfg = loadedShop.theme_config?.welcomePopup;
         if (popupCfg?.enabled && popupCfg.title?.trim()) {
-          nextPopupOpen = !hasSeenWelcomePopup(loadedShop.id);
+          nextPopupOpen = activeReadOnlyPreview
+            ? !readOnlySeenPopupShopIds.has(loadedShop.id)
+            : !hasSeenWelcomePopup(loadedShop.id);
         } else {
           nextPopupOpen = false;
         }
@@ -1147,10 +1170,12 @@ export function createStorefrontMenuCoordinator(
         activeSrcParam !== 'door' &&
         (activeSrcParam === 'table' ||
           Boolean(requestedTableId) ||
-          Boolean(requestedTableParam));
+          (Boolean(requestedTableParam) &&
+            !isTakeawayTableLabel(requestedTableParam)));
       const tableScanKey = `${loadedShop.id}:${requestedTableId}:${requestedTableSig}:${requestedTableParam}`;
 
       if (
+        !activeReadOnlyPreview &&
         shouldInitializeForShop &&
         isTableQrEntry &&
         lastTrackedTableScanKey !== tableScanKey
@@ -1238,6 +1263,9 @@ export function createStorefrontMenuCoordinator(
           : parsedSearch.get('lang');
       const nextSrcParam =
         route.srcParam !== undefined ? route.srcParam : parsedSearch.get('src');
+      const nextReadOnlyPreview =
+        Boolean(options.readOnlyPreview) ||
+        isStorefrontReadOnlyPreview(nextSearchParams);
 
       const nextVerificationKey = buildTableQrVerificationKey({
         shopSlug: nextRawSlug,
@@ -1260,6 +1288,7 @@ export function createStorefrontMenuCoordinator(
         activeTableParam = nextTableParam;
         activeLangParam = nextLangParam;
         activeSrcParam = nextSrcParam;
+        activeReadOnlyPreview = nextReadOnlyPreview;
         activeVerificationKey = nextVerificationKey;
         activeTableQueryKey = nextTableQueryKey;
       };
@@ -1312,7 +1341,40 @@ export function createStorefrontMenuCoordinator(
       // Same normalized slug
       applyActiveRoute();
 
+      const hasSettledMatchingShop = isStorefrontShopMatchingSlug({
+        shop: state.shop,
+        resolvedRequestSlug: state.resolvedRequestSlug,
+        currentSlug: nextNormalized,
+      });
+
       if (nextTableQueryKey !== prevTableQueryKey || nextSrcParam !== prevSrcParam) {
+        const isClearedTakeawayOrGenericRoute =
+          !nextTableId &&
+          !nextTableSig &&
+          (!nextTableParam || isTakeawayTableLabel(nextTableParam)) &&
+          (nextSrcParam ?? '').trim().toLowerCase() !== 'table';
+
+        if (hasSettledMatchingShop && isClearedTakeawayOrGenericRoute) {
+          if (inFlightFetch) {
+            cancelInFlight();
+          }
+          let nextLocale = state.locale;
+          if (nextLangParam !== prevLangParam) {
+            const detected = detectLocale(state.allowedLangs, nextLangParam);
+            if (detected !== nextLocale) {
+              nextLocale = detected;
+            }
+          }
+          if (state.tableQrVerification !== null || nextLocale !== state.locale) {
+            setState({
+              ...state,
+              tableQrVerification: null,
+              locale: nextLocale,
+            });
+          }
+          return Promise.resolve();
+        }
+
         const stillMatches =
           state.tableQrVerification &&
           resolveScopedTableQrVerification(state.tableQrVerification, {
@@ -1331,11 +1393,6 @@ export function createStorefrontMenuCoordinator(
         return load({ requestedSlug: nextRawSlug, isInitial: true });
       }
 
-      const hasSettledMatchingShop = isStorefrontShopMatchingSlug({
-        shop: state.shop,
-        resolvedRequestSlug: state.resolvedRequestSlug,
-        currentSlug: nextNormalized,
-      });
       const hasSettledFailure =
         normalizeStorefrontSlug(state.failedRequestSlug) === nextNormalized &&
         !state.loading;
@@ -1387,7 +1444,11 @@ export function createStorefrontMenuCoordinator(
         ? state.shop
         : null;
       if (activeShop?.id) {
-        markWelcomePopupSeen(activeShop.id);
+        if (activeReadOnlyPreview) {
+          readOnlySeenPopupShopIds.add(activeShop.id);
+        } else {
+          markWelcomePopupSeen(activeShop.id);
+        }
       }
       if (state.isPromoPopupOpen) {
         setState({

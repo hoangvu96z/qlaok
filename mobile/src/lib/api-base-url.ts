@@ -83,5 +83,7 @@ export function resolveMobileApiBaseUrl({
   }
 
   if (isDev) return developmentFallback();
-  return productionApiUrl;
+  const productionUrl = validateApiBaseUrl(productionApiUrl, false);
+  if (!productionUrl) throw new Error('EXPO_PUBLIC_API_URL must be a valid HTTPS URL');
+  return productionUrl;
 }

@@ -1463,6 +1463,7 @@ export function PosCounterWorkspace({
 
                   <input
                     type="text"
+                    aria-label={tx('Tên bàn hoặc tên khách', 'Table or customer name')}
                     value={tableLabel}
                     onChange={(e) => {
                       const nextLabel = e.target.value;
@@ -1948,6 +1949,7 @@ export function PosCounterWorkspace({
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
+                aria-label={tx('Tìm món', 'Search items')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('pos.searchPlaceholder')}
@@ -2360,13 +2362,14 @@ export function PosCounterWorkspace({
 
               {/* Custom Free-Text Note */}
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label htmlFor="pos-item-custom-note" className="block text-xs font-bold text-slate-600 mb-1">
                   {tx(
                     'Ghi chú thêm cho pha chế / bếp:',
                     'Additional note for bar / kitchen:'
                   )}
                 </label>
                 <input
+                  id="pos-item-custom-note"
                   type="text"
                   value={optionModalState.customNote}
                   onChange={(e) =>

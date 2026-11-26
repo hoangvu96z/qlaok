@@ -20,6 +20,7 @@ const eslintConfig = [
       ".codegraph/**",
       ".agy-runs/**",
       "mobile/**",
+      "output/**",
       "public/**",
     ],
   },

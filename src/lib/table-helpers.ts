@@ -121,6 +121,54 @@ export function serializeStorefrontSearchParams(
   return params.toString();
 }
 
+export function buildStorefrontMenuUrl(input: {
+  shopSlug: string;
+  searchParams?: StorefrontSearchParamsInput;
+}): string {
+  const cleanSlug = (input.shopSlug ?? '').trim();
+  const path = `/s/${encodeURIComponent(cleanSlug)}/menu`;
+  const query = serializeStorefrontSearchParams(input.searchParams);
+  return query ? `${path}?${query}` : path;
+}
+
+/**
+ * Builds the canonical takeaway menu URL for the current shop slug by removing
+ * stale table QR identity parameters (`tableId`, `sig`, and `src=table`),
+ * setting `table=takeaway` so reloads remain in takeaway mode without warning,
+ * and preserving unrelated query parameters and language selection.
+ */
+export function buildStorefrontTakeawayUrl(input: {
+  shopSlug: string;
+  searchParams?: StorefrontSearchParamsInput;
+  locale?: SupportedLocale;
+}): string {
+  const cleanSlug = (input.shopSlug ?? '').trim();
+  const path = `/s/${encodeURIComponent(cleanSlug)}/menu`;
+  const params = new URLSearchParams(
+    serializeStorefrontSearchParams(input.searchParams)
+  );
+
+  params.delete('tableId');
+  params.delete('sig');
+
+  const preservedSrcValues = params
+    .getAll('src')
+    .filter((value) => value.trim().toLowerCase() !== 'table');
+  params.delete('src');
+  for (const value of preservedSrcValues) {
+    params.append('src', value);
+  }
+
+  if (input.locale && params.has('lang')) {
+    params.set('lang', input.locale);
+  }
+
+  params.set('table', 'takeaway');
+
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 export function resolveStorefrontCanonicalRedirect(input: {
   requestedSlug?: string | null;
   canonicalSlug?: string | null;

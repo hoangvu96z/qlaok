@@ -5,8 +5,8 @@ import {
   renderRegistrationVerificationEmail,
 } from '../src/lib/auth-email-templates';
 
-const origin = 'https://qlaok.vunph.click';
-const issuerUrl = 'https://auth.vunph.click';
+const origin = 'https://app.example.test';
+const issuerUrl = 'https://auth.example.test';
 const code = 'TEST92';
 const resetUrl = `${origin}/login?mode=reset&userID=123456&code=${code}`;
 
@@ -26,14 +26,14 @@ for (const lang of ['vi', 'en'] as const) {
       assert.match(mail.subject, /xác thực/i);
       assert.match(mail.subject, /verif/i);
       assert.match(mail.html, /<title>[^<]*xác thực[^<]*verif/i);
-      assert.match(mail.html, /<img[^>]+src="https:\/\/qlaok\.vunph\.click\/brand\/icon-192\.png"/);
+      assert.match(mail.html, /<img[^>]+src="https:\/\/app\.example\.test\/brand\/icon-192\.png"/);
       assert.match(mail.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
       assert.doesNotMatch(mail.html, /<script>/);
       for (const body of [mail.html, mail.text]) {
         assert.match(body, /quay lại màn hình đăng ký đang mở/i);
         assert.match(body, /return to the registration screen you already have open/i);
         assert.ok(body.includes(code));
-        assert.doesNotMatch(body, /auth\.vunph\.click/);
+        assert.doesNotMatch(body, /auth\.example\.test/);
       }
       const preheader = mail.html.match(/<div style="display:none;[^>]*>(.*?)<\/div>/s)?.[1];
       assert.ok(preheader, 'a preheader is present');
@@ -54,13 +54,13 @@ for (const lang of ['vi', 'en'] as const) {
     assert.match(mail.subject, /đặt lại mật khẩu/i);
     assert.match(mail.subject, /reset your password/i);
     assert.match(mail.html, /<title>[^<]*đặt lại mật khẩu[^<]*reset your password/i);
-    assert.match(mail.html, /<img[^>]+src="https:\/\/qlaok\.vunph\.click\/brand\/icon-192\.png"/);
+    assert.match(mail.html, /<img[^>]+src="https:\/\/app\.example\.test\/brand\/icon-192\.png"/);
     assert.match(mail.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     assert.doesNotMatch(mail.html, /<script>/);
     for (const body of [mail.html, mail.text]) {
       assert.match(body, /đặt lại mật khẩu/i);
       assert.match(body, /reset the password/i);
-      assert.doesNotMatch(body, /auth\.vunph\.click/);
+      assert.doesNotMatch(body, /auth\.example\.test/);
     }
     assert.equal(mail.actionUrl, resetUrl);
     assert.ok(mail.html.includes(resetUrl.replaceAll('&', '&amp;')));

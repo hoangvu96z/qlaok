@@ -14,7 +14,7 @@ declare const require: ((moduleId: string) => unknown) | undefined;
 
 export const STAFF_SESSION_STORAGE_KEY = 'qlaok_mobile_staff_session_v1';
 export const STAFF_SESSION_REVOKED_CODE = 'STAFF_SESSION_REVOKED';
-export const DEFAULT_STAFF_BACKEND_ORIGIN = 'https://qlaok.vunph.click';
+export const DEFAULT_STAFF_BACKEND_ORIGIN = (process.env.EXPO_PUBLIC_API_URL || '').trim();
 
 export type MobileStaffRole = Exclude<MobileShopRole, 'owner'>;
 

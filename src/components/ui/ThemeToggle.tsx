@@ -134,10 +134,12 @@ export function ThemeToggle({
   className = '',
   compact = false,
   allowSystem = false,
+  persistPreference = true,
 }: {
   className?: string;
   compact?: boolean;
   allowSystem?: boolean;
+  persistPreference?: boolean;
 }) {
   const { t, tx } = useAppI18n();
   const [preference, setPreference] = useState<ThemePreference>('light');
@@ -216,7 +218,9 @@ export function ThemeToggle({
     } else {
       nextPref = theme === 'dark' ? 'light' : 'dark';
     }
-    const nextMode = setThemePreference(nextPref);
+    const nextMode = persistPreference
+      ? setThemePreference(nextPref)
+      : applyThemeToDom(nextPref);
     setPreference(nextPref);
     setTheme(nextMode);
   };

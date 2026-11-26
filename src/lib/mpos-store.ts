@@ -3,6 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  computeAdminTodayOrderMetrics,
+  getAsiaHoChiMinhDayBounds,
+  type AdminTodayOrderMetrics,
+  type AdminTodayOrderMetricsInput,
+} from '@/lib/admin-overview-metrics';
 import type {
   CatalogItem,
   OpeningHours,
@@ -1537,6 +1543,139 @@ async function loadMergedOrders(shopId?: string): Promise<ShopOrder[]> {
 
 export async function dbGetAllOrders(): Promise<ShopOrder[]> {
   return loadMergedOrders();
+}
+
+const ADMIN_TODAY_ORDER_SELECT_COLUMNS =
+  'id,status,payment_status,total_amount,created_at';
+
+export interface PlatformTodayOrderMetricsOptions {
+  clientOverride?: SupabaseClient;
+  fallbackOrders?: readonly AdminTodayOrderMetricsInput[];
+  now?: Date | string | number;
+  pageSize?: number;
+  maxPages?: number;
+}
+
+/**
+ * Computes Super Admin platform-wide today order count and GMV in Asia/Ho_Chi_Minh (UTC+7).
+ *
+ * - In DB-configured mode, queries `public.orders` strictly within the Asia/Ho_Chi_Minh
+ *   day window `[startIso, endExclusiveIso)` excluding `cancelled` orders and paginates
+ *   via `.range()` so high-volume days (> 1,000 orders) are never silently truncated.
+ * - Refuses to return truncated metrics when `.range()` is unavailable for a full page
+ *   or when `maxPages` is exceeded.
+ * - In non-DB/local test mode, computes the exact same metrics over `fallbackOrders`
+ *   (or `dbGetAllOrders()`).
+ */
+export async function dbGetPlatformTodayOrderMetrics(
+  options?: PlatformTodayOrderMetricsOptions
+): Promise<AdminTodayOrderMetrics> {
+  const bounds = getAsiaHoChiMinhDayBounds(options?.now);
+
+  if (options?.clientOverride !== undefined || isOrderDbConfigured()) {
+    const sb = options?.clientOverride ?? getActiveDbClient();
+    const pageSize = Math.max(
+      1,
+      Math.floor(options?.pageSize ?? STATS_ORDER_PAGE_SIZE)
+    );
+    const maxPages = Math.max(
+      1,
+      Math.floor(options?.maxPages ?? STATS_ORDER_MAX_PAGES)
+    );
+    const collectedByKey = new Map<string, AdminTodayOrderMetricsInput>();
+
+    for (let page = 0; page < maxPages; page++) {
+      const from = page * pageSize;
+      const to = from + pageSize - 1;
+      let query: Record<string, unknown> = sb
+        .from('orders')
+        .select(ADMIN_TODAY_ORDER_SELECT_COLUMNS) as unknown as Record<
+        string,
+        unknown
+      >;
+
+      if (typeof query.neq === 'function') {
+        query = (
+          query.neq as (col: string, val: string) => Record<string, unknown>
+        ).call(query, 'status', 'cancelled');
+      }
+      if (typeof query.gte === 'function') {
+        query = (
+          query.gte as (col: string, val: string) => Record<string, unknown>
+        ).call(query, 'created_at', bounds.startIso);
+      }
+      if (typeof query.lt === 'function') {
+        query = (
+          query.lt as (col: string, val: string) => Record<string, unknown>
+        ).call(query, 'created_at', bounds.endExclusiveIso);
+      }
+      if (typeof query.order === 'function') {
+        query = (
+          query.order as (
+            col: string,
+            opts: { ascending: boolean }
+          ) => Record<string, unknown>
+        ).call(query, 'created_at', { ascending: false });
+      }
+      if (typeof query.order === 'function') {
+        query = (
+          query.order as (
+            col: string,
+            opts: { ascending: boolean }
+          ) => Record<string, unknown>
+        ).call(query, 'id', { ascending: false });
+      }
+
+      const supportsRange = typeof query.range === 'function';
+      if (supportsRange) {
+        query = (
+          query.range as (start: number, end: number) => Record<string, unknown>
+        ).call(query, from, to);
+      }
+
+      const { data, error } = await (query as unknown as PromiseLike<{
+        data: unknown;
+        error: { message?: string } | null;
+      }>);
+      if (error || !Array.isArray(data)) {
+        throw new Error(error?.message || 'DB_READ_FAILED');
+      }
+
+      for (let idx = 0; idx < data.length; idx++) {
+        const row = data[idx] as AdminTodayOrderMetricsInput | null;
+        if (!row || typeof row !== 'object') continue;
+        const rowId = typeof row.id === 'string' ? row.id.trim() : '';
+        const dedupeKey = rowId || `__page_${page}_row_${idx}`;
+        if (!collectedByKey.has(dedupeKey)) {
+          collectedByKey.set(dedupeKey, row);
+        }
+      }
+
+      if (data.length < pageSize) {
+        break;
+      }
+
+      if (!supportsRange) {
+        throw new Error(
+          'DB_TODAY_ORDERS_PAGE_LIMIT_REACHED: Client does not support .range() pagination for a full today order page; refusing to return truncated today order metrics.'
+        );
+      }
+
+      if (page === maxPages - 1) {
+        throw new Error(
+          'DB_TODAY_ORDERS_PAGE_LIMIT_REACHED: Today orders exceeded maximum pagination pages; refusing to return truncated today order metrics.'
+        );
+      }
+    }
+
+    return computeAdminTodayOrderMetrics(
+      Array.from(collectedByKey.values()),
+      bounds.startMs
+    );
+  }
+
+  const fallbackOrders = options?.fallbackOrders ?? (await dbGetAllOrders());
+  return computeAdminTodayOrderMetrics(fallbackOrders, bounds.startMs);
 }
 
 export async function dbGetShopOrders(shopId: string): Promise<ShopOrder[]> {

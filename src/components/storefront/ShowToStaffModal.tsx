@@ -59,6 +59,7 @@ import {
   calculateOrderPromoDiscount,
   PROMO_LOCALE_TEXT,
 } from '@/components/storefront/StorefrontCustomDecor';
+import { getStorefrontReadOnlyCopy } from '@/lib/storefront-preview';
 
 export interface ShowToStaffModalProps {
   isOpen: boolean;
@@ -75,6 +76,8 @@ export interface ShowToStaffModalProps {
   isTableQrEntry?: boolean;
   /** Shop is outside opening hours — new order submission is disabled. */
   isShopClosed?: boolean;
+  /** Strictly read-only dashboard preview — blocks all order submit/edit/cancel mutations. */
+  isReadOnlyPreview?: boolean;
   selectedTableId?: string | null;
   isTakeawaySelected?: boolean;
   tableResolutionError?: string | null;
@@ -318,6 +321,7 @@ export function ShowToStaffModal({
   tableQrSignature = null,
   isTableQrEntry = false,
   isShopClosed = false,
+  isReadOnlyPreview = false,
   selectedTableId = null,
   isTakeawaySelected = false,
   tableResolutionError = null,
@@ -365,6 +369,7 @@ export function ShowToStaffModal({
   const labels = UI_LABELS[locale] || UI_LABELS.vi;
   const orderText = SEND_ORDER_LABELS[locale] || SEND_ORDER_LABELS.vi;
   const guestLabels = getGuestOrderLabels(locale);
+  const readOnlyCopy = getStorefrontReadOnlyCopy(locale);
   const currentStepCustomerLabel = useMemo(
     () =>
       resolveCurrentWorkflowCustomerLabel(
@@ -423,18 +428,6 @@ export function ShowToStaffModal({
     return activeTables.find((t) => t.id === localTableId) || null;
   }, [activeTables, localTableId]);
 
-  const handleChooseTakeaway = () => {
-    setLocalTableId(null);
-    setLocalTakeaway(true);
-    setHasEditedOrderTable(true);
-    setSubmitError('');
-    onSelectTable?.({
-      tableId: null,
-      tableLabel: 'Mang về',
-      isTakeaway: true,
-    });
-  };
-
   const isEditingExisting = Boolean(
     editingOrder &&
       editingOrder.status === 'new' &&
@@ -447,6 +440,19 @@ export function ShowToStaffModal({
   );
   // New orders are blocked while the shop is closed (edits/cancel of a pending order stay allowed)
   const isSubmitBlockedByHours = isShopClosed && !isEditingExisting;
+
+  const handleChooseTakeaway = () => {
+    if (isTableLocked) return;
+    setLocalTableId(null);
+    setLocalTakeaway(true);
+    setHasEditedOrderTable(true);
+    setSubmitError('');
+    onSelectTable?.({
+      tableId: null,
+      tableLabel: 'Mang về',
+      isTakeaway: true,
+    });
+  };
 
   // Determine current effective table display & whether selection is valid
   const currentSelectionDisplay = useMemo(() => {
@@ -519,7 +525,7 @@ export function ShowToStaffModal({
   useEffect(() => {
     const orderId = activeOrder?.id;
     const token = activeOrder?.tracking_token;
-    if (!isOpen || !orderId || !token || trackingFinished) return;
+    if (isReadOnlyPreview || !isOpen || !orderId || !token || trackingFinished) return;
     let disposed = false;
     let busy = false;
     let again = false;
@@ -571,6 +577,7 @@ export function ShowToStaffModal({
       stop();
     };
   }, [
+    isReadOnlyPreview,
     isOpen,
     activeOrder?.id,
     activeOrder?.tracking_token,
@@ -621,6 +628,11 @@ export function ShowToStaffModal({
 
   const handleSendOrderToMpos = async () => {
     if (cart.length === 0 || submitting) return;
+
+    if (isReadOnlyPreview) {
+      setSubmitError(readOnlyCopy.orderDisabledNotice);
+      return;
+    }
 
     if (isSubmitBlockedByHours) {
       setSubmitError(guestLabels.errorShopClosed);
@@ -819,6 +831,7 @@ export function ShowToStaffModal({
 
   // Guest self-cancel while the order is still new + unpaid (guest PATCH path)
   const handleGuestCancelOrder = async () => {
+    if (isReadOnlyPreview) return;
     const target = activeOrder;
     if (!target || cancellingOrder) return;
     if (target.status !== 'new' || target.payment_status !== 'unpaid') return;
@@ -925,7 +938,9 @@ export function ShowToStaffModal({
                   </span>
                 </h2>
                 <p className="mt-0.5 text-xs text-emerald-50/95">
-                  {labels.showToStaffSub}
+                  {!activeOrder && isSubmitBlockedByHours
+                    ? guestLabels.shopClosedSubmitDisabled
+                    : labels.showToStaffSub}
                 </p>
               </div>
               <button
@@ -1203,7 +1218,8 @@ export function ShowToStaffModal({
                   })()}
 
                 {/* Allow Customer to Edit Order / Change Dishes ONLY while status === 'new' and unpaid */}
-                {activeOrder.status === 'new' &&
+                {!isReadOnlyPreview &&
+                  activeOrder.status === 'new' &&
                   activeOrder.payment_status === 'unpaid' &&
                   onEditOrder && (
                     <button
@@ -1221,7 +1237,8 @@ export function ShowToStaffModal({
                   )}
 
                 {/* Guest self-cancel ONLY while status === 'new' and unpaid */}
-                {activeOrder.status === 'new' &&
+                {!isReadOnlyPreview &&
+                  activeOrder.status === 'new' &&
                   activeOrder.payment_status === 'unpaid' &&
                   activeOrder.tracking_token && (
                     <button
@@ -1405,11 +1422,13 @@ export function ShowToStaffModal({
                             data-testid="modal-rescan-table-qr-hint"
                             className="mt-2 text-[11px] font-medium text-slate-500 dark:text-slate-400"
                           >
-                            {tables !== undefined &&
-                            activeTables.length === 0 &&
-                            !tablesLoadError
-                              ? labels.noActiveTablesTakeawayHint
-                              : guestLabels.rescanTableQrHint}
+                            {isSubmitBlockedByHours
+                              ? guestLabels.errorShopClosed
+                              : tables !== undefined &&
+                                  activeTables.length === 0 &&
+                                  !tablesLoadError
+                                ? labels.noActiveTablesTakeawayHint
+                                : guestLabels.rescanTableQrHint}
                           </p>
                         </>
                       )}
@@ -1688,7 +1707,17 @@ export function ShowToStaffModal({
                 </div>
 
                 {/* Primary Button: Send Directly to Counter mPOS */}
-                {isSubmitBlockedByHours && (
+                {isReadOnlyPreview && (
+                  <div
+                    role="status"
+                    data-testid="modal-readonly-preview-notice"
+                    className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs font-bold text-amber-950 dark:bg-amber-950/70 dark:border-amber-600/60 dark:text-amber-100"
+                  >
+                    👁️ {readOnlyCopy.orderDisabledNotice}
+                  </div>
+                )}
+
+                {!isReadOnlyPreview && isSubmitBlockedByHours && (
                   <div
                     role="status"
                     data-testid="modal-shop-closed-notice"
@@ -1700,14 +1729,20 @@ export function ShowToStaffModal({
 
                 <button
                   type="button"
-                  disabled={submitting || isSubmitBlockedByHours}
+                  data-testid="modal-submit-order-btn"
+                  disabled={submitting || isSubmitBlockedByHours || isReadOnlyPreview}
                   onClick={handleSendOrderToMpos}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-4 text-base font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-50"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-4 text-base font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitting ? (
                     <>
                       <Loader2 className="h-5 w-5 animate-spin" />
                       <span>{orderText.sending}</span>
+                    </>
+                  ) : isReadOnlyPreview ? (
+                    <>
+                      <Lock className="h-5 w-5" />
+                      <span>{readOnlyCopy.orderDisabledButton}</span>
                     </>
                   ) : (
                     <>

@@ -275,5 +275,9 @@ test('No error response ever returns a data: URI or mode: inline-webp', async ()
   const text5 = await res5.text();
   assert.doesNotMatch(text5, /data:\s*image/i);
   assert.doesNotMatch(text5, /inline-webp/);
-  assert.equal(res5.status, 500);
+  assert.equal(res5.status, 400);
+  assert.deepEqual(JSON.parse(text5), {
+    error: 'Invalid JSON payload',
+    code: 'UPLOAD_INVALID_PAYLOAD',
+  });
 });

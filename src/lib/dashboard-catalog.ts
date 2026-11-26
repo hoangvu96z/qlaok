@@ -1,5 +1,103 @@
 import type { CatalogItem, Category, I18nText, PlanTier } from '@/types/qlaok';
 
+/**
+ * Parses an explicit authoritative plan tier from a server payload.
+ * Returns `null` when missing or invalid so callers never silently default
+ * unknown/unresolved shop plans to `'free'`.
+ */
+export function parseAuthoritativePlanTier(raw: unknown): PlanTier | null {
+  if (raw === 'free' || raw === 'basic' || raw === 'premium') {
+    return raw;
+  }
+  return null;
+}
+
+/**
+ * Extracts a validated shop-scoped plan map from a server response payload,
+ * keeping only entries for the loaded shop IDs with explicit valid plan tiers.
+ */
+export function parseShopPlansRecord(
+  raw: unknown,
+  allowedShopIds?: Iterable<string>
+): Record<string, PlanTier> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const allowed = allowedShopIds ? new Set(allowedShopIds) : null;
+  const result: Record<string, PlanTier> = {};
+  for (const [shopId, rawPlan] of Object.entries(
+    raw as Record<string, unknown>
+  )) {
+    const cleanShopId = shopId.trim();
+    if (!cleanShopId) continue;
+    if (allowed && !allowed.has(cleanShopId)) continue;
+    const plan = parseAuthoritativePlanTier(rawPlan);
+    if (plan) {
+      result[cleanShopId] = plan;
+    }
+  }
+  return result;
+}
+
+/**
+ * Resolves the authoritative plan tier to display for the active shop on
+ * `/dashboard/catalog`. Prefers the latest `/api/catalog` response for the
+ * active shop, falling back only to the server-authoritative active shop plan
+ * from `DashboardContext`. Never falls back to `'free'` or the viewer's own
+ * profile plan when unresolved.
+ */
+export function resolveCatalogDisplayPlan(params: {
+  activeShopId: string | null | undefined;
+  resolvedCatalogPlan: { shopId: string; plan: PlanTier } | null;
+  activeShopPlan: PlanTier | null | undefined;
+}): PlanTier | null {
+  const shopId = (params.activeShopId || '').trim();
+  if (!shopId) return null;
+  if (
+    params.resolvedCatalogPlan &&
+    params.resolvedCatalogPlan.shopId === shopId
+  ) {
+    return params.resolvedCatalogPlan.plan;
+  }
+  return parseAuthoritativePlanTier(params.activeShopPlan);
+}
+
+/**
+ * Shows the catalog plan quota bar only when the active shop's authoritative
+ * plan is known and the initial catalog load has not failed.
+ */
+export function shouldShowCatalogPlanQuotaNotice(params: {
+  hasLoaded: boolean;
+  loadError?: boolean;
+  planTier: PlanTier | null;
+  dismissed: boolean;
+}): boolean {
+  if (params.dismissed || params.planTier === null) {
+    return false;
+  }
+  if (!params.hasLoaded && params.loadError) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Determines whether the catalog UI should show the plan item-limit reached
+ * state. Never flags a limit before catalog items and the authoritative shop
+ * plan have loaded; server enforcement in `dbUpsertItem` remains authoritative.
+ */
+export function isCatalogItemLimitReached(params: {
+  hasLoaded: boolean;
+  planTier: PlanTier | null;
+  itemCount: number;
+  maxItems: number | null;
+}): boolean {
+  if (!params.hasLoaded || !params.planTier || params.maxItems === null) {
+    return false;
+  }
+  return params.itemCount >= params.maxItems;
+}
+
 export interface ParsedCatalogSuccess {
   ok: true;
   categories: Category[];

@@ -23,6 +23,7 @@ interface WifiBadgeProps {
   shopId: string;
   locale: SupportedLocale;
   primaryColor?: string;
+  disableAnalytics?: boolean;
 }
 
 export function WifiBadge({
@@ -30,6 +31,7 @@ export function WifiBadge({
   shopId,
   locale,
   primaryColor = '#10b981',
+  disableAnalytics = false,
 }: WifiBadgeProps) {
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -45,6 +47,8 @@ export function WifiBadge({
     setCopied(success);
     if (!success) return;
     setTimeout(() => setCopied(false), 2500);
+
+    if (disableAnalytics) return;
 
     // Fire analytics only after a successful copy.
     fetch('/api/analytics/track', {

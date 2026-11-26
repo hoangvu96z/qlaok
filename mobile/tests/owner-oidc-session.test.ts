@@ -10,7 +10,6 @@ import {
   createExpoSecureStoreAdapter,
   createMobilePkcePair,
   DEFAULT_MOBILE_OIDC_REDIRECT_URI,
-  DEFAULT_ZITADEL_ISSUER_URL,
   type ExpoCryptoLike,
   generateMobileRandomUrlSafe,
   generateRandomBytes,
@@ -43,6 +42,8 @@ import {
   saveStaffSession,
   STAFF_SESSION_STORAGE_KEY,
 } from '../src/lib/staff-session.ts';
+
+const DEFAULT_ZITADEL_ISSUER_URL = 'https://auth.example.test';
 
 function createMemoryStorage(): OwnerSessionStorageAdapter & {
   dump(): Record<string, string>;
@@ -162,7 +163,12 @@ test('owner logout revokes the server session before clearing local credentials'
 });
 
 test('resolveMobileZitadelOidcConfig fails closed when EXPO_PUBLIC_ZITADEL_CLIENT_ID is absent or placeholder', () => {
-  const missing = resolveMobileZitadelOidcConfig({});
+  const missingIssuer = resolveMobileZitadelOidcConfig({
+    EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+  });
+  assert.equal(missingIssuer.ok, false);
+  if (!missingIssuer.ok) assert.equal(missingIssuer.code, 'OIDC_ISSUER_INVALID');
+  const missing = resolveMobileZitadelOidcConfig({ EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL });
   assert.equal(missing.ok, false);
   if (!missing.ok) {
     assert.equal(missing.code, 'OIDC_CLIENT_ID_MISSING');
@@ -170,6 +176,7 @@ test('resolveMobileZitadelOidcConfig fails closed when EXPO_PUBLIC_ZITADEL_CLIEN
 
   const placeholder = resolveMobileZitadelOidcConfig({
     EXPO_PUBLIC_ZITADEL_CLIENT_ID: 'your-zitadel-mobile-client-id',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
   });
   assert.equal(placeholder.ok, false);
   if (!placeholder.ok) {
@@ -178,6 +185,7 @@ test('resolveMobileZitadelOidcConfig fails closed when EXPO_PUBLIC_ZITADEL_CLIEN
 
   const wrongRedirect = resolveMobileZitadelOidcConfig({
     EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
     EXPO_PUBLIC_ZITADEL_REDIRECT_URI: 'https://evil.example.com/callback',
   });
   assert.equal(wrongRedirect.ok, false);
@@ -196,6 +204,7 @@ test('resolveMobileZitadelOidcConfig fails closed when EXPO_PUBLIC_ZITADEL_CLIEN
 
   const valid = resolveMobileZitadelOidcConfig({
     EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
   });
   assert.equal(valid.ok, true);
   if (valid.ok) {
@@ -212,7 +221,7 @@ test('startOwnerOidcLogin builds Authorization Code + PKCE URL with exact qlaok:
   await assert.rejects(
     () =>
       startOwnerOidcLogin({
-        env: {},
+        env: { EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL },
         storage,
         openUrl: async (url) => {
           openedUrls.push(url);
@@ -306,6 +315,7 @@ test('completeOwnerOidcCallback validates single-use state/nonce/PKCE, exchanges
   const prepared = await prepareOwnerOidcAuthorizationRequest({
     env: {
       EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
     },
     storage,
     nowMs,
@@ -467,6 +477,7 @@ test('completeOwnerOidcCallback consumes a provider error only after matching st
   const prepared = await prepareOwnerOidcAuthorizationRequest({
     env: {
       EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
     },
     storage,
     nowMs,
@@ -501,6 +512,7 @@ test('completeOwnerOidcCallback keeps the transaction after a network failure so
   const prepared = await prepareOwnerOidcAuthorizationRequest({
     env: {
       EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
     },
     storage,
     nowMs,
@@ -947,6 +959,7 @@ test('PKCE CSPRNG provider selection prefers WebCrypto, falls back to Expo Crypt
   const storage = createMemoryStorage();
   const validEnv = {
     EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
   };
 
   let mathRandomCalled = false;
@@ -1061,6 +1074,7 @@ test('PKCE CSPRNG fails closed with OIDC_CSPRNG_UNAVAILABLE when both WebCrypto 
   const storage = createMemoryStorage();
   const validEnv = {
     EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
   };
 
   let mathRandomCalled = false;
@@ -1169,6 +1183,7 @@ test('mobile in-app owner registration and email verification keep PKCE codeVeri
   const ownerUuid = '8b55d12a-4c33-4111-9a22-112233445566';
   const validEnv = {
     EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+    EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
   };
 
   const captured: {
@@ -1415,6 +1430,7 @@ test('Mobile registration verification preflights the 15-minute PKCE transaction
   await prepareOwnerOidcAuthorizationRequest({
     env: {
       EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok_mobile',
+      EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
     },
     storage,
     nowMs,
@@ -1451,6 +1467,7 @@ test('Mobile registration verification preflights the 15-minute PKCE transaction
   await prepareOwnerOidcAuthorizationRequest({
     env: {
       EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok_mobile',
+      EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
     },
     storage,
     nowMs,
@@ -1490,6 +1507,7 @@ test('Mobile registration verification preflights the 15-minute PKCE transaction
   const prepared4 = await prepareOwnerOidcAuthorizationRequest({
     env: {
       EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok_mobile',
+      EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL,
     },
     storage,
     nowMs,
@@ -1562,7 +1580,7 @@ test('parseOwnerOidcCallbackUrl and completeOwnerOidcCallback localize errors in
   const storage = createMemoryStorage();
   const nowMs = 1_760_009_000_000;
   const preparedVi = await prepareOwnerOidcAuthorizationRequest({
-    env: { EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok_mobile' },
+    env: { EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok_mobile', EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL },
     storage,
     nowMs,
     lang: 'vi',
@@ -1590,7 +1608,7 @@ test('parseOwnerOidcCallbackUrl and completeOwnerOidcCallback localize errors in
   );
 
   const preparedEn = await prepareOwnerOidcAuthorizationRequest({
-    env: { EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok_mobile' },
+    env: { EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok_mobile', EXPO_PUBLIC_ZITADEL_ISSUER_URL: DEFAULT_ZITADEL_ISSUER_URL },
     storage,
     nowMs,
     lang: 'en',

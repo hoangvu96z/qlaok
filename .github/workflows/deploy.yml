@@ -1,4 +1,4 @@
-name: 🚀 Deploy Qlaok to VPS (qlaok.vunph.click)
+name: 🚀 Deploy Qlaok to VPS
 
 on:
   push:
@@ -33,27 +33,30 @@ jobs:
   deploy:
     needs: verify
     if: needs.verify.result == 'success'
-    name: Build & Deploy → qlaok.vunph.click
+    name: Build & Deploy production
     runs-on: ubuntu-latest
 
     steps:
       - name: 📥 Pull latest code & rebuild on VPS
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          QLAOK_APP_ROOT: ${{ vars.QLAOK_PRODUCTION_APP_ROOT }}
         with:
-          host: ${{ secrets.SSH_HOST || '43.128.116.69' }}
+          host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER || 'ubuntu' }}
           password: ${{ secrets.SSH_PASSWORD }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
           command_timeout: 40m
+          envs: QLAOK_APP_ROOT
           script: |
             set -eu
-            cd /var/www/qlaok.vunph.click
+            cd "${QLAOK_APP_ROOT:?Set GitHub variable QLAOK_PRODUCTION_APP_ROOT}"
             echo "📥 Pulling latest changes from GitHub..."
             git fetch origin main
             git reset --hard ${{ github.sha }}
             echo "🛡️ Installing and verifying the PostgreSQL backup timer..."
-            sudo -n /usr/bin/node /var/www/qlaok.vunph.click/scripts/install-self-hosted-postgres-backup.mjs
+            sudo -n /usr/bin/node "$PWD/scripts/install-self-hosted-postgres-backup.mjs"
             echo "🗃️ Applying pending self-hosted PostgreSQL migrations..."
             node scripts/migrate-self-hosted.mjs
             echo "📦 Installing dependencies..."

@@ -53,7 +53,7 @@ Khi đang ở ngữ cảnh QR bàn quản lý đã xác thực hợp lệ (`lock
 
 QR Cửa (`/s/{slug}?src=door`), QR menu chung hoặc link bàn thiếu/sai chữ ký không khóa menu và không cho phép tự chọn bàn bất kỳ; khách vẫn xem thực đơn bình thường, có thể chọn **Mang về** hoặc quét lại đúng mã QR đặt tại bàn để gọi món tại bàn. Nhân viên/chủ quán đã xác thực tại quầy POS (`orders.create`) vẫn tạo và điều chỉnh đơn theo bàn bình thường mà không cần chữ ký QR khách.
 
-Link sai, bàn khác quán, thiếu chữ ký hoặc đã tạm ngưng/lưu trữ hiện thông báo và hướng dẫn chọn **Mang về** hoặc quét lại QR tại bàn. Khi gửi đơn, server xác minh ID bàn, chữ ký HMAC và lấy tên chuẩn để lưu snapshot; không tin tên bàn do client gửi kèm ID.
+Link sai, bàn khác quán, thiếu chữ ký hoặc đã tạm ngưng/lưu trữ hiện thông báo chỉ nêu đúng các thao tác khả dụng (**quét lại mã QR bàn hợp lệ** hoặc chọn **Mang về**). Khi khách chọn **Mang về**, storefront xóa định danh QR lỗi cũ khỏi URL và trạng thái (`tableId`, `sig`, `src=table` → `?table=takeaway`) đồng thời giữ nguyên các tham số truy vấn khác, ngôn ngữ đang chọn, giỏ hàng nháp và phạm vi quán để tải lại trang vẫn ở chế độ Mang về mà không hiện lại cảnh báo và không vượt qua xác thực QR bàn. Khi quán đang đóng cửa, giỏ hàng và thực đơn không hứa hẹn có thể gửi đơn Mang về và giữ nguyên kiểm tra `SHOP_CLOSED` ở máy chủ. Khi gửi đơn, server xác minh ID bàn, chữ ký HMAC và lấy tên chuẩn để lưu snapshot; không tin tên bàn do client gửi kèm ID.
 
 Link cũ `?table=` có thể resolve bằng tên/mã bàn đang cấu hình. Đơn legacy không có ID vẫn đọc được và tách khỏi nhóm bàn quản lý; không lấy tên trùng làm bằng chứng là cùng một bàn.
 

@@ -280,7 +280,7 @@ export function PrintableStandee({
           style={{ borderColor: '#f1f5f9', color: '#94a3b8' }}
           className="w-full flex items-center justify-between border-t border-slate-100 pt-2.5 text-[10px] font-bold text-slate-400"
         >
-          <span>Powered by Qlaok.vn</span>
+          <span>Powered by Qlaok</span>
           <span>
             {effectiveTableName
               ? `${effectiveTableName} • ✨`

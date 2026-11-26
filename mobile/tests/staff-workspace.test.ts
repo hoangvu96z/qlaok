@@ -897,6 +897,7 @@ test('P3-24 integration regression: processIncomingCallbackUrl composed with com
       await ownerSessionModule.prepareOwnerOidcAuthorizationRequest({
         env: {
           EXPO_PUBLIC_ZITADEL_CLIENT_ID: '312345678901234567@qlaok',
+          EXPO_PUBLIC_ZITADEL_ISSUER_URL: 'https://auth.example.test',
         },
         storage,
         nowMs,
@@ -1237,6 +1238,7 @@ test('StaffWorkspace context loading: maps full catalog options_json and active 
     shopIdentifier: 'pho-hoi-an',
     username: 'phuc_vu_ban_01',
     password: 'SecretPassword123',
+    baseUrl: 'https://qlaok.example.test',
     storage,
     fetchRequest: async () =>
       Response.json(
@@ -1433,6 +1435,7 @@ test('End-to-end staff order submission: sends Bearer token + counter_pos payloa
     shopIdentifier: 'pho-hoi-an',
     username: 'phuc_vu_ban_01',
     password: 'SecretPassword123',
+    baseUrl: 'https://qlaok.example.test',
     storage,
     fetchRequest: async () =>
       Response.json(

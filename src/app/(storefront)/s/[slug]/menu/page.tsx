@@ -40,7 +40,9 @@ import {
   UI_LABELS,
 } from '@/lib/i18n-helper';
 import {
+  buildStorefrontMenuUrl,
   buildStorefrontTableQueryKey,
+  buildStorefrontTakeawayUrl,
   canUseStorefrontTableServiceActions,
   filterSelectableTables,
   resolveStorefrontMenuTableState,
@@ -72,6 +74,15 @@ import {
   StorefrontPromoBanner,
   StorefrontWelcomePopup,
 } from '@/components/storefront/StorefrontCustomDecor';
+import {
+  appendStorefrontReadOnlyPreviewParam,
+  getStorefrontReadOnlyCopy,
+  isStorefrontReadOnlyPreview,
+} from '@/lib/storefront-preview';
+import {
+  StorefrontReadOnlyBar,
+  useStorefrontReadOnlyGuard,
+} from '@/components/storefront/StorefrontReadOnlyBar';
 
 /** Persisted guest active order (per shop) so tracker / edit / VietQR survive reloads. */
 interface StoredGuestOrder {
@@ -161,6 +172,9 @@ export default function StorefrontMenuPage() {
   const qrTableParam = searchParams.get('table');
   const langParam = searchParams.get('lang');
   const srcParam = searchParams.get('src');
+  const isReadOnlyPreview = isStorefrontReadOnlyPreview(searchParams);
+
+  useStorefrontReadOnlyGuard(isReadOnlyPreview);
 
   const routerRef = useRef(router);
   routerRef.current = router;
@@ -170,6 +184,7 @@ export default function StorefrontMenuPage() {
   if (!injectedCoordinator && !ownedCoordinatorRef.current) {
     ownedCoordinatorRef.current = createStorefrontMenuCoordinator({
       initialSlug: slug,
+      readOnlyPreview: isReadOnlyPreview,
       onReplaceUrl: (url) => routerRef.current.replace(url),
     });
   }
@@ -473,6 +488,8 @@ export default function StorefrontMenuPage() {
       tableLabel: string;
       isTakeaway: boolean;
     }) => {
+      if (lockedTable) return;
+
       setUserTableChoice({
         shopSlug: slug,
         tableQueryKey: currentTableQueryKey,
@@ -480,12 +497,28 @@ export default function StorefrontMenuPage() {
         tableLabel: selection.tableLabel,
         isTakeaway: selection.isTakeaway,
       });
+
+      if (selection.isTakeaway) {
+        const nextUrl = buildStorefrontTakeawayUrl({
+          shopSlug: slug,
+          searchParams: searchParamsString,
+          locale: shop ? locale : undefined,
+        });
+        const currentUrl = buildStorefrontMenuUrl({
+          shopSlug: slug,
+          searchParams: searchParamsString,
+        });
+        if (nextUrl !== currentUrl) {
+          routerRef.current.replace(nextUrl, { scroll: false });
+        }
+      }
     },
-    [slug, currentTableQueryKey]
+    [lockedTable, slug, currentTableQueryKey, searchParamsString, shop, locale]
   );
 
   // Restore a persisted guest order (per shop) after reload so tracker/edit/VietQR survive
   useEffect(() => {
+    if (isReadOnlyPreview) return;
     if (!shop?.id || restoredOrderShopRef.current === shop.id) return;
     restoredOrderShopRef.current = shop.id;
     const stored = readStoredGuestOrder(shop.id);
@@ -524,20 +557,21 @@ export default function StorefrontMenuPage() {
       }
     })();
     return () => controller.abort();
-  }, [shop?.id, slug]);
+  }, [isReadOnlyPreview, shop?.id, slug]);
 
   // Persist the active guest order whenever it changes
   useEffect(() => {
+    if (isReadOnlyPreview) return;
     if (!shop?.id || !lastOrder?.id || !lastOrder.tracking_token) return;
     if (lastOrder.shop_id && lastOrder.shop_id !== shop.id) return;
     writeStoredGuestOrder(shop.id, lastOrder);
-  }, [shop?.id, lastOrder]);
+  }, [isReadOnlyPreview, shop?.id, lastOrder]);
 
   const handleDismissGuestOrder = useCallback(() => {
-    if (shop?.id) clearStoredGuestOrder(shop.id);
+    if (!isReadOnlyPreview && shop?.id) clearStoredGuestOrder(shop.id);
     setLastOrder(null);
     setEditingOrder(null);
-  }, [shop?.id]);
+  }, [isReadOnlyPreview, shop?.id]);
 
   const handleClosePopup = useCallback(() => {
     coordinator.closePromoPopup();
@@ -581,7 +615,7 @@ export default function StorefrontMenuPage() {
     const effItem =
       effectiveItems.find((ei) => ei.id === item.id) || item;
     setActiveItem(effItem);
-    if (shop) {
+    if (shop && !isReadOnlyPreview) {
       fetch('/api/analytics/track', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -708,6 +742,7 @@ export default function StorefrontMenuPage() {
   };
 
   const labels = UI_LABELS[locale] || UI_LABELS.vi;
+  const readOnlyCopy = getStorefrontReadOnlyCopy(locale);
 
   if (loading) {
     return (
@@ -726,12 +761,18 @@ export default function StorefrontMenuPage() {
         <h1 className="text-base font-bold text-slate-900 dark:text-slate-100">
           {labels.menuNotFoundTitle}
         </h1>
-        <Link
-          href="/explore"
-          className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
-        >
-          {labels.backToExplore}
-        </Link>
+        {isReadOnlyPreview ? (
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            {readOnlyCopy.notFoundPreviewHint}
+          </p>
+        ) : (
+          <Link
+            href="/explore"
+            className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
+          >
+            {labels.backToExplore}
+          </Link>
+        )}
       </div>
     );
   }
@@ -755,6 +796,7 @@ export default function StorefrontMenuPage() {
 
   const handleSubmitServiceRequest = async (requestType: ServiceRequestType) => {
     if (
+      isReadOnlyPreview ||
       !canUseTableServiceActions ||
       !lockedTable ||
       !shop?.id ||
@@ -872,6 +914,8 @@ export default function StorefrontMenuPage() {
     >
       {bgProps.backgroundLayer}
 
+      {isReadOnlyPreview && <StorefrontReadOnlyBar locale={locale} />}
+
       {/* Top Header with Back to Store Info, Theme Toggle & Compact Language Dropdown */}
       <header
         style={{ backgroundColor: primaryColor }}
@@ -884,7 +928,10 @@ export default function StorefrontMenuPage() {
         <div className="flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-2">
           <div className="flex items-center gap-2 min-w-0">
             <Link
-              href={`/s/${shop.slug}?lang=${locale}`}
+              href={appendStorefrontReadOnlyPreviewParam(
+                `/s/${shop.slug}?lang=${locale}`,
+                isReadOnlyPreview
+              )}
               className="flex items-center gap-2 min-w-0"
             >
               <div
@@ -932,12 +979,13 @@ export default function StorefrontMenuPage() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <ThemeToggle compact />
+            <ThemeToggle compact persistPreference={!isReadOnlyPreview} />
             <LanguageSwitcher
               currentLocale={locale}
               supportedLangs={allowedLangs}
               onChange={setLocale}
               compact
+              persistPreference={!isReadOnlyPreview}
             />
           </div>
         </div>
@@ -985,9 +1033,14 @@ export default function StorefrontMenuPage() {
                   <button
                     type="button"
                     data-testid="menu-service-request-call-staff"
-                    disabled={submittingServiceRequest !== null}
+                    disabled={isReadOnlyPreview || submittingServiceRequest !== null}
+                    title={
+                      isReadOnlyPreview
+                        ? readOnlyCopy.serviceRequestDisabledNotice
+                        : undefined
+                    }
                     onClick={() => handleSubmitServiceRequest('call_staff')}
-                    className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900 shadow-2xs transition hover:bg-amber-100 disabled:opacity-60 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
+                    className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900 shadow-2xs transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
                   >
                     <span>
                       {submittingServiceRequest === 'call_staff'
@@ -998,9 +1051,14 @@ export default function StorefrontMenuPage() {
                   <button
                     type="button"
                     data-testid="menu-service-request-request-bill"
-                    disabled={submittingServiceRequest !== null}
+                    disabled={isReadOnlyPreview || submittingServiceRequest !== null}
+                    title={
+                      isReadOnlyPreview
+                        ? readOnlyCopy.serviceRequestDisabledNotice
+                        : undefined
+                    }
                     onClick={() => handleSubmitServiceRequest('request_bill')}
-                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-500/40 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-indigo-500/40 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
                   >
                     <span>
                       {submittingServiceRequest === 'request_bill'
@@ -1011,6 +1069,18 @@ export default function StorefrontMenuPage() {
                 </div>
               )}
             </div>
+
+            {canUseTableServiceActions && isReadOnlyPreview && (
+              <p
+                role="status"
+                data-testid="menu-service-request-readonly-notice"
+                className={`text-[10px] font-semibold ${
+                  isLightPrimary ? 'text-black/80' : 'text-white/90'
+                }`}
+              >
+                {readOnlyCopy.serviceRequestDisabledNotice}
+              </p>
+            )}
 
             {canUseTableServiceActions && serviceRequestFeedback && (
               <div
@@ -1089,7 +1159,9 @@ export default function StorefrontMenuPage() {
                 isLightPrimary ? 'text-black' : 'text-white'
               }`}
             >
-              {guestLabels.rescanTableQrHint}
+              {isShopClosed
+                ? guestLabels.shopClosedSubmitDisabled
+                : guestLabels.rescanTableQrHint}
             </span>
           </div>
         )}
@@ -1185,7 +1257,9 @@ export default function StorefrontMenuPage() {
                 {tableState.error}
               </p>
               <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-200">
-                {guestLabels.rescanTableQrHint}
+                {isShopClosed
+                  ? guestLabels.shopClosedSubmitDisabled
+                  : guestLabels.rescanTableQrHint}
               </p>
             </div>
           </div>
@@ -1385,17 +1459,19 @@ export default function StorefrontMenuPage() {
                       isLightPrimary ? 'text-slate-800/85' : 'text-white/85'
                     }`}
                   >
-                    {promoCalc.discountAmount > 0
-                      ? (
-                          PROMO_LOCALE_TEXT[locale] || PROMO_LOCALE_TEXT.vi
-                        ).savedDiscount(
-                          formatCurrency(
-                            promoCalc.discountAmount,
-                            shop.currency,
-                            locale
+                    {isShopClosed && !editingOrder
+                      ? guestLabels.shopClosedSubmitDisabled
+                      : promoCalc.discountAmount > 0
+                        ? (
+                            PROMO_LOCALE_TEXT[locale] || PROMO_LOCALE_TEXT.vi
+                          ).savedDiscount(
+                            formatCurrency(
+                              promoCalc.discountAmount,
+                              shop.currency,
+                              locale
+                            )
                           )
-                        )
-                      : labels.bottomBarHint}
+                        : labels.bottomBarHint}
                   </span>
                 </div>
               </div>
@@ -1454,6 +1530,7 @@ export default function StorefrontMenuPage() {
         }
         isTableQrEntry={Boolean(lockedTable)}
         isShopClosed={isShopClosed}
+        isReadOnlyPreview={isReadOnlyPreview}
         selectedTableId={tableState.selectedTableId}
         isTakeawaySelected={tableState.isTakeawaySelected}
         tableResolutionError={tableState.error}

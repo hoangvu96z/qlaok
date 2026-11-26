@@ -41,6 +41,11 @@ import {
 import { getAuthHeaders } from '@/lib/auth-session';
 import { useDashboard } from '@/lib/dashboard-context';
 import {
+  membershipHasPermission,
+  resolveCounterRevenueCardState,
+  resolveEffectiveCounterMembership,
+} from '@/lib/dashboard-nav';
+import {
   CatalogItem,
   Category,
   OrderPaymentStatus,
@@ -126,7 +131,8 @@ function getVnDateKey(dateInput: Date | string | number = new Date()): string {
 }
 
 export default function CounterOrdersPage() {
-  const { activeShop, profile } = useDashboard();
+  const { activeShop, activeMembership, membershipsLoaded, profile } =
+    useDashboard();
   const { locale, t, tx } = useAppI18n();
   const activeShopRef = useRef(activeShop);
   activeShopRef.current = activeShop;
@@ -303,6 +309,7 @@ export default function CounterOrdersPage() {
         if (!currentShop || currentShop.id !== shopId) return;
         if (ordersRes.status === 401 || ordersRes.status === 403) {
           setSessionExpired(true);
+          setMembership(null);
           setOrdersState((prev) =>
             reconcileCounterOrdersFetch(prev, {
               shopId,
@@ -720,20 +727,23 @@ export default function CounterOrdersPage() {
     }
   };
 
+  const effectiveMembership = resolveEffectiveCounterMembership({
+    activeShopId: activeShop?.id,
+    ordersMembership: membership,
+    dashboardMembership: activeMembership,
+    membershipsLoaded,
+    sessionExpired,
+  });
   const hasPermission = (permission: ShopMembership['permissions'][number]) =>
-    Boolean(
-      membership &&
-        (membership.role === 'owner' ||
-          membership.permissions.includes(permission))
-    );
+    membershipHasPermission(effectiveMembership, permission);
   // Non-destructive capabilities keep the legacy optimistic default while membership loads;
   // the server still enforces every permission on PATCH.
   const canFulfillOrder =
-    !membership ||
-    membership.role === 'owner' ||
-    membership.permissions.includes('orders.fulfill');
+    !effectiveMembership ||
+    membershipHasPermission(effectiveMembership, 'orders.fulfill');
   const canCollectPayment =
-    !membership || membership.permissions.includes('payment.collect');
+    !effectiveMembership ||
+    membershipHasPermission(effectiveMembership, 'payment.collect');
   const canViewReports = hasPermission('reports.view');
   // Destructive / editing actions: default deny until membership is known.
   const canRefundOrder = hasPermission('payment.refund');
@@ -1100,7 +1110,7 @@ export default function CounterOrdersPage() {
                       onClick={() =>
                         handleUpdateServiceRequestStatus(req.id, 'resolved')
                       }
-                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-600 bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-500 disabled:opacity-60"
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-700 bg-emerald-700 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-600 disabled:opacity-60"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       <span>{tx('Hoàn tất', 'Resolve')}</span>
@@ -1422,7 +1432,7 @@ export default function CounterOrdersPage() {
               setFilterTab('new');
               switchWorkspaceMode('kitchen_orders');
             }}
-            className="rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-black text-white hover:bg-amber-500"
+            className="rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-300"
           >
             {t('header.openOrdersNow')} →
           </button>
@@ -1545,31 +1555,48 @@ export default function CounterOrdersPage() {
               </p>
             </div>
 
-            <div className="rounded-3xl bg-white border border-slate-200 p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-600">
-                  {t('orders.kpiPaidToday', {
-                    count: displayOrdersCount(todayTabState.todayPaidCount),
-                  })}
-                </span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                  <Banknote className="h-4 w-4" />
-                </span>
-              </div>
-              <p className="mt-2 text-xl sm:text-2xl font-black text-emerald-600">
-                {canViewReports
-                  ? hasAuthoritativeOrdersSnapshot
-                    ? formatCurrency(todayRevenue, activeShop.currency)
-                    : '—'
-                  : tx('🔒 Chỉ Chủ quán / Thu ngân', '🔒 Owner / Cashier only')}
-              </p>
-              <p className="text-[11px] font-medium text-slate-500">
-                {tx(
-                  'Chỉ tính đơn đã xác nhận thu tiền',
-                  'Includes confirmed paid orders only'
-                )}
-              </p>
-            </div>
+            {(() => {
+              const revenueCard = resolveCounterRevenueCardState({
+                membership: effectiveMembership,
+                hasAuthoritativeOrdersSnapshot,
+                todayRevenueFormatted: formatCurrency(
+                  todayRevenue,
+                  activeShop.currency
+                ),
+                tx,
+              });
+              return (
+                <div className="rounded-3xl bg-white border border-slate-200 p-4 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-600">
+                      {t('orders.kpiPaidToday', {
+                        count: displayOrdersCount(todayTabState.todayPaidCount),
+                      })}
+                    </span>
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                      <Banknote className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <p
+                    data-testid={
+                      revenueCard.state === 'locked'
+                        ? 'orders-kpi-revenue-locked'
+                        : 'orders-kpi-revenue-value'
+                    }
+                    className={`mt-2 font-black ${
+                      revenueCard.state === 'locked'
+                        ? 'text-sm sm:text-base text-slate-600'
+                        : 'text-xl sm:text-2xl text-emerald-600'
+                    }`}
+                  >
+                    {revenueCard.valueText}
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-500">
+                    {revenueCard.subtitle}
+                  </p>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Status Filter Tabs */}
@@ -1843,7 +1870,7 @@ export default function CounterOrdersPage() {
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex items-start gap-2.5">
-                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-xs font-black text-white">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-700 text-xs font-black text-white">
                                   x{line.quantity}
                                 </span>
                                 <div>
@@ -1993,7 +2020,7 @@ export default function CounterOrdersPage() {
                               disabled={isOrderUpdating}
                               aria-busy={isActionPending(order.id, 'pay') || undefined}
                               onClick={() => void requestMarkPaid(order)}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50"
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-700 px-4 py-2.5 text-xs font-black text-white shadow-xs hover:bg-emerald-600 disabled:opacity-50"
                             >
                               {isActionPending(order.id, 'pay') ? (
                                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -2238,7 +2265,7 @@ export default function CounterOrdersPage() {
                           setQrOrderModal(null);
                         }
                       }}
-                      className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-xs font-black text-white shadow-md hover:bg-emerald-500 disabled:opacity-50"
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 py-3 text-xs font-black text-white shadow-md hover:bg-emerald-600 disabled:opacity-50"
                     >
                       <CheckCircle2 className="h-4 w-4" />
                       <span>
@@ -2295,7 +2322,7 @@ export default function CounterOrdersPage() {
           <div className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 text-white">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-700 text-white">
                   <BellRing className="h-5 w-5" />
                 </div>
                 <div>
@@ -2473,9 +2500,9 @@ export default function CounterOrdersPage() {
                       key={cnt}
                       type="button"
                       onClick={() => updateChimeSettings({ repeatCount: cnt })}
-                      className={`rounded-lg px-3 py-1 text-xs font-black transition ${
+                      className={`min-h-8 rounded-lg px-3 py-1 text-xs font-black transition ${
                         chimeSettings.repeatCount === cnt
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-emerald-700 text-white'
                           : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
@@ -2693,7 +2720,7 @@ export default function CounterOrdersPage() {
               <button
                 type="button"
                 onClick={() => setIsChimeModalOpen(false)}
-                className="rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-black text-white shadow-md hover:bg-emerald-500"
+                className="rounded-2xl bg-emerald-700 px-5 py-2.5 text-xs font-black text-white shadow-md hover:bg-emerald-600"
               >
                 {t('chime.saveAndTest')}
               </button>

@@ -31,7 +31,6 @@ import {
   computeS256CodeChallenge,
   createPkcePair,
   DEFAULT_MOBILE_REDIRECT_URI,
-  DEFAULT_ZITADEL_ISSUER_URL,
   issueOidcTransactionCookieValue,
   isValidZitadelSub,
   isValidUuidSub,
@@ -44,7 +43,7 @@ import {
   type ZitadelJwk,
 } from '@/lib/zitadel-oidc';
 
-const TEST_ISSUER = DEFAULT_ZITADEL_ISSUER_URL; // https://auth.vunph.click
+const TEST_ISSUER = 'https://auth.example.test';
 const TEST_CLIENT_ID = 'qlaok-web-pkce-client-001';
 const TEST_REDIRECT_URI = 'https://qlaok.vunph.click/api/auth/callback';
 

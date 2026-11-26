@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-cd /var/www/qlaok.vunph.io.vn
+if [[ -r /etc/qlaok-staging/deploy.env ]]; then
+  [[ ! -L /etc/qlaok-staging/deploy.env && $(stat -c %u /etc/qlaok-staging/deploy.env) == 0 ]] || exit 2
+  (( (8#$(stat -c %a /etc/qlaok-staging/deploy.env) & 022) == 0 )) || exit 2
+  source /etc/qlaok-staging/deploy.env
+fi
+cd "${QLAOK_STAGING_APP_ROOT:?Set QLAOK_STAGING_APP_ROOT in /etc/qlaok-staging/deploy.env}"
 export QLAOK_DB_NAME=qlaok_staging
 exec /opt/qlaok-staging/node/bin/node scripts/migrate-self-hosted.mjs

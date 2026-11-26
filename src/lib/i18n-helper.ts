@@ -504,16 +504,16 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
     takeawayOption: 'Mang về',
     noTableSelected: 'Chưa chọn bàn',
     selectTableBeforeSendError:
-      'Mời quý khách chọn bàn phục vụ hoặc chọn Mang về trước khi bấm nút gửi đến quầy.',
-    tableConfirmationRequiredTitle: 'Cần xác nhận lại bàn phục vụ',
+      'Mời quý khách quét lại mã QR bàn hợp lệ hoặc chọn Mang về trước khi bấm nút gửi đến quầy.',
+    tableConfirmationRequiredTitle: 'Cần xác nhận lại vị trí nhận món',
     tableQrUnavailableTitle:
-      'Mã QR bàn không khả dụng — vui lòng chọn lại bàn hoặc Mang về',
+      'Mã QR bàn không khả dụng — vui lòng quét lại mã QR bàn hợp lệ hoặc chọn Mang về',
     tableQrInvalidError:
-      'Mã bàn từ QR không hợp lệ hoặc không thuộc quán này. Vui lòng chọn bàn đang hoạt động hoặc Mang về.',
+      'Mã bàn từ QR không hợp lệ hoặc không thuộc quán này. Vui lòng quét lại mã QR bàn hợp lệ hoặc chọn Mang về.',
     tableInactiveError: (tableName) =>
-      `Bàn "${tableName}" hiện đang tạm ngưng phục vụ. Vui lòng chọn bàn khác hoặc Mang về.`,
+      `Bàn "${tableName}" hiện đang tạm ngưng phục vụ. Vui lòng quét lại mã QR bàn hợp lệ hoặc chọn Mang về.`,
     tableNotFoundError: (tableQuery) =>
-      `Không tìm thấy bàn "${tableQuery}" tại quán này. Vui lòng chọn bàn đang hoạt động hoặc Mang về.`,
+      `Không tìm thấy bàn "${tableQuery}" tại quán này. Vui lòng quét lại mã QR bàn hợp lệ hoặc chọn Mang về.`,
     tablesLoadError:
       'Không thể tải danh sách bàn của quán. Vui lòng thử lại.',
     noActiveTablesTakeawayHint:
@@ -601,16 +601,16 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
     takeawayOption: 'Takeaway',
     noTableSelected: 'No table selected',
     selectTableBeforeSendError:
-      'Please select an active table or choose Takeaway before sending your order to the counter.',
-    tableConfirmationRequiredTitle: 'Table confirmation required',
+      'Please scan a valid table QR or choose Takeaway before sending your order to the counter.',
+    tableConfirmationRequiredTitle: 'Table QR confirmation required',
     tableQrUnavailableTitle:
-      'Table QR unavailable — please select an active table or Takeaway',
+      'Table QR unavailable — please rescan a valid table QR or choose Takeaway',
     tableQrInvalidError:
-      'This table QR is invalid or does not belong to this shop. Please select an active table or Takeaway.',
+      'This table QR is invalid or does not belong to this shop. Please rescan a valid table QR or choose Takeaway.',
     tableInactiveError: (tableName) =>
-      `Table "${tableName}" is currently unavailable. Please select another table or Takeaway.`,
+      `Table "${tableName}" is currently unavailable. Please rescan a valid table QR or choose Takeaway.`,
     tableNotFoundError: (tableQuery) =>
-      `Table "${tableQuery}" was not found at this shop. Please select an active table or Takeaway.`,
+      `Table "${tableQuery}" was not found at this shop. Please rescan a valid table QR or choose Takeaway.`,
     tablesLoadError:
       'Unable to load the table list for this shop. Please try again.',
     noActiveTablesTakeawayHint:
@@ -697,16 +697,16 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
     takeawayOption: '포장 (Takeaway)',
     noTableSelected: '테이블 미선택',
     selectTableBeforeSendError:
-      '주문을 전송하기 전에 이용 중인 테이블이나 포장(Takeaway)을 선택해 주세요.',
-    tableConfirmationRequiredTitle: '테이블 다시 확인 필요',
+      '주문을 전송하기 전에 유효한 테이블 QR 코드를 스캔하거나 포장(Takeaway)을 선택해 주세요.',
+    tableConfirmationRequiredTitle: '테이블 QR 다시 확인 필요',
     tableQrUnavailableTitle:
-      '테이블 QR을 사용할 수 없습니다 — 이용 가능한 테이블이나 포장을 선택해 주세요',
+      '테이블 QR을 사용할 수 없습니다 — 유효한 테이블 QR을 다시 스캔하거나 포장을 선택해 주세요',
     tableQrInvalidError:
-      '유효하지 않거나 이 매장에 속하지 않은 테이블 QR입니다. 이용 가능한 테이블이나 포장을 선택해 주세요.',
+      '유효하지 않거나 이 매장에 속하지 않은 테이블 QR입니다. 유효한 테이블 QR을 다시 스캔하거나 포장을 선택해 주세요.',
     tableInactiveError: (tableName) =>
-      `"${tableName}" 테이블은 현재 이용할 수 없습니다. 다른 테이블이나 포장을 선택해 주세요.`,
+      `"${tableName}" 테이블은 현재 이용할 수 없습니다. 유효한 테이블 QR을 다시 스캔하거나 포장을 선택해 주세요.`,
     tableNotFoundError: (tableQuery) =>
-      `이 매장에서 "${tableQuery}" 테이블을 찾을 수 없습니다. 이용 가능한 테이블이나 포장을 선택해 주세요.`,
+      `이 매장에서 "${tableQuery}" 테이블을 찾을 수 없습니다. 유효한 테이블 QR을 다시 스캔하거나 포장을 선택해 주세요.`,
     tablesLoadError:
       '매장 테이블 목록을 불러올 수 없습니다. 다시 시도해 주세요.',
     noActiveTablesTakeawayHint:
@@ -793,16 +793,16 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
     takeawayOption: 'お持ち帰り',
     noTableSelected: 'テーブル未選択',
     selectTableBeforeSendError:
-      '注文を送信する前に、ご利用のテーブルまたはお持ち帰りを選択してください。',
-    tableConfirmationRequiredTitle: 'テーブルの再確認が必要です',
+      '注文を送信する前に、有効なテーブルQRをスキャンするか、お持ち帰りを選択してください。',
+    tableConfirmationRequiredTitle: 'テーブルQRの再確認が必要です',
     tableQrUnavailableTitle:
-      'テーブルQRが利用できません — 利用可能なテーブルまたはお持ち帰りを選択してください',
+      'テーブルQRが利用できません — 有効なテーブルQRを再スキャンするか、お持ち帰りを選択してください',
     tableQrInvalidError:
-      'このテーブルQRは無効か、この店舗のものではありません。利用可能なテーブルまたはお持ち帰りを選択してください。',
+      'このテーブルQRは無効か、この店舗のものではありません。有効なテーブルQRを再スキャンするか、お持ち帰りを選択してください。',
     tableInactiveError: (tableName) =>
-      `テーブル「${tableName}」は現在ご利用いただけません。別のテーブルまたはお持ち帰りを選択してください。`,
+      `テーブル「${tableName}」は現在ご利用いただけません。有効なテーブルQRを再スキャンするか、お持ち帰りを選択してください。`,
     tableNotFoundError: (tableQuery) =>
-      `この店舗でテーブル「${tableQuery}」が見つかりませんでした。利用可能なテーブルまたはお持ち帰りを選択してください。`,
+      `この店舗でテーブル「${tableQuery}」が見つかりませんでした。有効なテーブルQRを再スキャンするか、お持ち帰りを選択してください。`,
     tablesLoadError:
       '店舗のテーブル一覧を読み込めませんでした。もう一度お試しください。',
     noActiveTablesTakeawayHint:
@@ -889,16 +889,16 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
     takeawayOption: '打包带走',
     noTableSelected: '未选择桌号',
     selectTableBeforeSendError:
-      '发送订单前，请先选择就餐桌号或选择打包带走。',
-    tableConfirmationRequiredTitle: '需要重新确认桌号',
+      '发送订单前，请扫描有效的餐桌二维码或选择打包带走。',
+    tableConfirmationRequiredTitle: '需要重新确认餐桌二维码',
     tableQrUnavailableTitle:
-      '桌号二维码不可用 — 请重新选择可用桌号或打包带走',
+      '桌号二维码不可用 — 请重新扫描有效的餐桌二维码或选择打包带走',
     tableQrInvalidError:
-      '二维码中的桌号无效或不属于本店，请选择可用桌号或打包带走。',
+      '二维码中的桌号无效或不属于本店，请重新扫描有效的餐桌二维码或选择打包带走。',
     tableInactiveError: (tableName) =>
-      `桌号“${tableName}”当前暂停服务，请选择其他桌号或打包带走。`,
+      `桌号“${tableName}”当前暂停服务，请重新扫描有效的餐桌二维码或选择打包带走。`,
     tableNotFoundError: (tableQuery) =>
-      `未在本店找到桌号“${tableQuery}”，请选择可用桌号或打包带走。`,
+      `未在本店找到桌号“${tableQuery}”，请重新扫描有效的餐桌二维码或选择打包带走。`,
     tablesLoadError: '无法加载门店桌号列表，请重试。',
     noActiveTablesTakeawayHint:
       '当前暂无开放的堂食桌号，您可以选择“打包带走”提交订单。',
@@ -984,16 +984,16 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
     takeawayOption: 'Para llevar',
     noTableSelected: 'Sin mesa seleccionada',
     selectTableBeforeSendError:
-      'Por favor selecciona una mesa activa o Para llevar antes de enviar tu pedido al mostrador.',
-    tableConfirmationRequiredTitle: 'Se requiere confirmar la mesa',
+      'Por favor escanea un código QR de mesa válido o elige Para llevar antes de enviar tu pedido al mostrador.',
+    tableConfirmationRequiredTitle: 'Se requiere confirmar el QR de mesa',
     tableQrUnavailableTitle:
-      'QR de mesa no disponible — selecciona una mesa activa o Para llevar',
+      'QR de mesa no disponible — vuelve a escanear un QR de mesa válido o elige Para llevar',
     tableQrInvalidError:
-      'El código QR de mesa no es válido o no pertenece a este local. Selecciona una mesa activa o Para llevar.',
+      'El código QR de mesa no es válido o no pertenece a este local. Vuelve a escanear un QR de mesa válido o elige Para llevar.',
     tableInactiveError: (tableName) =>
-      `La mesa "${tableName}" no está disponible en este momento. Selecciona otra mesa o Para llevar.`,
+      `La mesa "${tableName}" no está disponible en este momento. Vuelve a escanear un QR de mesa válido o elige Para llevar.`,
     tableNotFoundError: (tableQuery) =>
-      `No se encontró la mesa "${tableQuery}" en este local. Selecciona una mesa activa o Para llevar.`,
+      `No se encontró la mesa "${tableQuery}" en este local. Vuelve a escanear un QR de mesa válido o elige Para llevar.`,
     tablesLoadError:
       'No se pudo cargar la lista de mesas del local. Inténtalo de nuevo.',
     noActiveTablesTakeawayHint:
@@ -1080,16 +1080,16 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
     takeawayOption: 'Da asporto',
     noTableSelected: 'Nessun tavolo selezionato',
     selectTableBeforeSendError:
-      'Seleziona un tavolo attivo o Da asporto prima di inviare l’ordine alla cassa.',
-    tableConfirmationRequiredTitle: 'Conferma del tavolo richiesta',
+      'Scansiona un codice QR del tavolo valido o scegli Da asporto prima di inviare l’ordine alla cassa.',
+    tableConfirmationRequiredTitle: 'Conferma del QR tavolo richiesta',
     tableQrUnavailableTitle:
-      'QR del tavolo non disponibile — seleziona un tavolo attivo o Da asporto',
+      'QR del tavolo non disponibile — scansiona di nuovo un QR tavolo valido o scegli Da asporto',
     tableQrInvalidError:
-      'Il codice QR del tavolo non è valido o non appartiene a questo locale. Seleziona un tavolo attivo o Da asporto.',
+      'Il codice QR del tavolo non è valido o non appartiene a questo locale. Scansiona di nuovo un QR tavolo valido o scegli Da asporto.',
     tableInactiveError: (tableName) =>
-      `Il tavolo "${tableName}" è attualmente non disponibile. Seleziona un altro tavolo o Da asporto.`,
+      `Il tavolo "${tableName}" è attualmente non disponibile. Scansiona di nuovo un QR tavolo valido o scegli Da asporto.`,
     tableNotFoundError: (tableQuery) =>
-      `Tavolo "${tableQuery}" non trovato in questo locale. Seleziona un tavolo attivo o Da asporto.`,
+      `Tavolo "${tableQuery}" non trovato in questo locale. Scansiona di nuovo un QR tavolo valido o scegli Da asporto.`,
     tablesLoadError:
       'Impossibile caricare l’elenco dei tavoli del locale. Riprova.',
     noActiveTablesTakeawayHint:
@@ -1176,16 +1176,16 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
     takeawayOption: 'С собой',
     noTableSelected: 'Стол не выбран',
     selectTableBeforeSendError:
-      'Пожалуйста, выберите активный стол или «С собой» перед отправкой заказа на кассу.',
-    tableConfirmationRequiredTitle: 'Требуется подтверждение стола',
+      'Пожалуйста, отсканируйте действительный QR-код стола или выберите «С собой» перед отправкой заказа на кассу.',
+    tableConfirmationRequiredTitle: 'Требуется подтверждение QR-кода стола',
     tableQrUnavailableTitle:
-      'QR-код стола недоступен — выберите активный стол или «С собой»',
+      'QR-код стола недоступен — отсканируйте действительный QR-код стола или выберите «С собой»',
     tableQrInvalidError:
-      'QR-код стола недействителен или не принадлежит этому заведению. Выберите активный стол или «С собой».',
+      'QR-код стола недействителен или не принадлежит этому заведению. Отсканируйте действительный QR-код стола или выберите «С собой».',
     tableInactiveError: (tableName) =>
-      `Стол «${tableName}» временно не обслуживается. Пожалуйста, выберите другой стол или «С собой».`,
+      `Стол «${tableName}» временно не обслуживается. Отсканируйте действительный QR-код стола или выберите «С собой».`,
     tableNotFoundError: (tableQuery) =>
-      `Стол «${tableQuery}» не найден в этом заведении. Выберите активный стол или «С собой».`,
+      `Стол «${tableQuery}» не найден в этом заведении. Отсканируйте действительный QR-код стола или выберите «С собой».`,
     tablesLoadError:
       'Не удалось загрузить список столов заведения. Попробуйте ещё раз.',
     noActiveTablesTakeawayHint:
@@ -1228,6 +1228,49 @@ export const UI_LABELS: Record<SupportedLocale, UiLabelSet> = {
   },
 };
 
+const TABLE_ERROR_PLACEHOLDER = '__QLAOK_TABLE_TOKEN__';
+
+function escapeRegexLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildLocalizedTableErrorPatterns(
+  getter: (
+    labels: (typeof UI_LABELS)[SupportedLocale]
+  ) => (value: string) => string,
+  legacyPatterns: RegExp[]
+): RegExp[] {
+  const dynamic = ALL_LOCALES.map((loc) => {
+    const template = getter(UI_LABELS[loc])(TABLE_ERROR_PLACEHOLDER);
+    const [prefix = '', suffix = ''] = template.split(TABLE_ERROR_PLACEHOLDER);
+    return new RegExp(
+      `^${escapeRegexLiteral(prefix)}(.+)${escapeRegexLiteral(suffix)}$`
+    );
+  });
+  return [...dynamic, ...legacyPatterns];
+}
+
+const LEGACY_TABLE_QR_INVALID_ERRORS = new Set<string>([
+  'Mã bàn từ QR không hợp lệ hoặc không thuộc quán này. Vui lòng chọn bàn đang hoạt động hoặc Mang về.',
+  'This table QR is invalid or does not belong to this shop. Please select an active table or Takeaway.',
+]);
+
+const TABLE_INACTIVE_PATTERNS: RegExp[] = buildLocalizedTableErrorPatterns(
+  (labels) => labels.tableInactiveError,
+  [
+    /^Bàn "(.+)" hiện đang tạm ngưng phục vụ\. Vui lòng chọn bàn khác hoặc Mang về\.$/,
+    /^Table "(.+)" is currently unavailable\. Please select another table or Takeaway\.$/,
+  ]
+);
+
+const TABLE_NOT_FOUND_PATTERNS: RegExp[] = buildLocalizedTableErrorPatterns(
+  (labels) => labels.tableNotFoundError,
+  [
+    /^Không tìm thấy bàn "(.+)" tại quán này\. Vui lòng chọn bàn đang hoạt động hoặc Mang về\.$/,
+    /^Table "(.+)" was not found at this shop\. Please select an active table or Takeaway\.$/,
+  ]
+);
+
 export function localizeStorefrontTableError(
   error: string | null | undefined,
   locale: SupportedLocale
@@ -1238,44 +1281,27 @@ export function localizeStorefrontTableError(
   const labels = UI_LABELS[locale] || UI_LABELS.vi;
 
   if (
-    trimmed === UI_LABELS.vi.tableQrInvalidError ||
-    trimmed === UI_LABELS.en.tableQrInvalidError
+    LEGACY_TABLE_QR_INVALID_ERRORS.has(trimmed) ||
+    ALL_LOCALES.some((loc) => trimmed === UI_LABELS[loc].tableQrInvalidError)
   ) {
     return labels.tableQrInvalidError;
   }
 
-  const viInactiveMatch = trimmed.match(
-    /^Bàn "(.+)" hiện đang tạm ngưng phục vụ\. Vui lòng chọn bàn khác hoặc Mang về\.$/
-  );
-  if (viInactiveMatch) {
-    return labels.tableInactiveError(viInactiveMatch[1]);
+  for (const pattern of TABLE_INACTIVE_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (match) {
+      return labels.tableInactiveError(match[1]);
+    }
   }
 
-  const enInactiveMatch = trimmed.match(
-    /^Table "(.+)" is currently unavailable\. Please select another table or Takeaway\.$/
-  );
-  if (enInactiveMatch) {
-    return labels.tableInactiveError(enInactiveMatch[1]);
+  for (const pattern of TABLE_NOT_FOUND_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (match) {
+      return labels.tableNotFoundError(match[1]);
+    }
   }
 
-  const viNotFoundMatch = trimmed.match(
-    /^Không tìm thấy bàn "(.+)" tại quán này\. Vui lòng chọn bàn đang hoạt động hoặc Mang về\.$/
-  );
-  if (viNotFoundMatch) {
-    return labels.tableNotFoundError(viNotFoundMatch[1]);
-  }
-
-  const enNotFoundMatch = trimmed.match(
-    /^Table "(.+)" was not found at this shop\. Please select an active table or Takeaway\.$/
-  );
-  if (enNotFoundMatch) {
-    return labels.tableNotFoundError(enNotFoundMatch[1]);
-  }
-
-  if (
-    trimmed === UI_LABELS.vi.tablesLoadError ||
-    trimmed === UI_LABELS.en.tablesLoadError
-  ) {
+  if (ALL_LOCALES.some((loc) => trimmed === UI_LABELS[loc].tablesLoadError)) {
     return labels.tablesLoadError;
   }
 
@@ -1334,9 +1360,9 @@ const GUEST_ORDER_LABELS_EN: GuestOrderLabelSet = {
   errorPriceChanged:
     'Prices or promotions have changed. Please review your order total and send again.',
   errorTableInvalid:
-    'This table is not valid for this shop. Please select an active table or Takeaway.',
+    'This table is not valid for this shop. Please rescan a valid table QR or choose Takeaway.',
   errorTableInactive:
-    'This table is currently unavailable. Please select another table or Takeaway.',
+    'This table is currently unavailable. Please rescan a valid table QR or choose Takeaway.',
   errorTrackingToken:
     'This order can no longer be tracked from this device. Please ask the staff.',
   errorGeneric: 'Unable to send order. Please try again.',
@@ -1386,9 +1412,9 @@ export const GUEST_ORDER_LABELS: Record<
     errorPriceChanged:
       'Giá hoặc ưu đãi vừa thay đổi. Vui lòng kiểm tra lại tổng tiền và gửi lại.',
     errorTableInvalid:
-      'Bàn không hợp lệ hoặc không thuộc quán này. Vui lòng chọn bàn đang hoạt động hoặc Mang về.',
+      'Bàn không hợp lệ hoặc không thuộc quán này. Vui lòng quét lại mã QR bàn hợp lệ hoặc chọn Mang về.',
     errorTableInactive:
-      'Bàn này đang tạm ngưng phục vụ. Vui lòng chọn bàn khác hoặc Mang về.',
+      'Bàn này đang tạm ngưng phục vụ. Vui lòng quét lại mã QR bàn hợp lệ hoặc chọn Mang về.',
     errorTrackingToken:
       'Không thể theo dõi đơn này trên thiết bị hiện tại. Vui lòng báo nhân viên.',
     errorGeneric: 'Không thể gửi đơn hàng. Vui lòng thử lại.',
@@ -1421,8 +1447,8 @@ export const GUEST_ORDER_LABELS: Record<
     errorInsufficientStock: '재고가 부족한 메뉴가 있습니다. 수량을 줄인 후 다시 시도해 주세요.',
     errorOrderAccepted: '이미 접수(또는 결제)된 주문이라 변경할 수 없습니다. 직원에게 문의해 주세요.',
     errorPriceChanged: '가격 또는 프로모션이 변경되었습니다. 총액을 확인한 후 다시 보내 주세요.',
-    errorTableInvalid: '유효하지 않은 테이블입니다. 이용 가능한 테이블 또는 포장을 선택해 주세요.',
-    errorTableInactive: '이 테이블은 현재 이용할 수 없습니다. 다른 테이블 또는 포장을 선택해 주세요.',
+    errorTableInvalid: '유효하지 않은 테이블입니다. 유효한 테이블 QR을 다시 스캔하거나 포장을 선택해 주세요.',
+    errorTableInactive: '이 테이블은 현재 이용할 수 없습니다. 유효한 테이블 QR을 다시 스캔하거나 포장을 선택해 주세요.',
     errorTrackingToken: '이 기기에서 주문을 더 이상 추적할 수 없습니다. 직원에게 문의해 주세요.',
     errorGeneric: '주문을 보낼 수 없습니다. 다시 시도해 주세요.',
     statusCancelledTitle: '주문이 취소되었습니다',
@@ -1452,8 +1478,8 @@ export const GUEST_ORDER_LABELS: Record<
     errorInsufficientStock: '在庫が不足している商品があります。数量を減らして再度お試しください。',
     errorOrderAccepted: 'この注文はすでに受付済み（または支払い済み）のため変更できません。スタッフにお声がけください。',
     errorPriceChanged: '価格またはキャンペーンが変更されました。合計金額をご確認のうえ再送信してください。',
-    errorTableInvalid: '無効なテーブルです。利用可能なテーブルまたはお持ち帰りを選択してください。',
-    errorTableInactive: 'このテーブルは現在ご利用いただけません。別のテーブルまたはお持ち帰りを選択してください。',
+    errorTableInvalid: '無効なテーブルです。有効なテーブルQRを再スキャンするか、お持ち帰りを選択してください。',
+    errorTableInactive: 'このテーブルは現在ご利用いただけません。有効なテーブルQRを再スキャンするか、お持ち帰りを選択してください。',
     errorTrackingToken: 'この端末では注文を追跡できなくなりました。スタッフにお尋ねください。',
     errorGeneric: '注文を送信できませんでした。もう一度お試しください。',
     statusCancelledTitle: '注文はキャンセルされました',
@@ -1482,8 +1508,8 @@ export const GUEST_ORDER_LABELS: Record<
     errorInsufficientStock: '部分菜品库存不足，请减少数量后重试。',
     errorOrderAccepted: '订单已被接单（或已付款），无法自行修改。请联系服务员。',
     errorPriceChanged: '价格或优惠已变更，请核对总金额后重新提交。',
-    errorTableInvalid: '桌号无效，请选择可用的桌号或外带。',
-    errorTableInactive: '该桌暂停服务，请选择其他桌号或外带。',
+    errorTableInvalid: '桌号无效，请重新扫描有效的餐桌二维码或选择外带。',
+    errorTableInactive: '该桌暂停服务，请重新扫描有效的餐桌二维码或选择外带。',
     errorTrackingToken: '此设备无法继续追踪此订单，请联系工作人员。',
     errorGeneric: '无法发送订单，请重试。',
     statusCancelledTitle: '订单已取消',
@@ -1513,8 +1539,8 @@ export const GUEST_ORDER_LABELS: Record<
     errorInsufficientStock: 'No hay suficiente stock de algunos productos. Reduce la cantidad e inténtalo de nuevo.',
     errorOrderAccepted: 'El pedido ya fue aceptado (o pagado) y no se puede modificar. Consulta al personal.',
     errorPriceChanged: 'Los precios o promociones han cambiado. Revisa el total y envía de nuevo.',
-    errorTableInvalid: 'Mesa no válida. Selecciona una mesa activa o Para llevar.',
-    errorTableInactive: 'Esta mesa no está disponible. Selecciona otra mesa o Para llevar.',
+    errorTableInvalid: 'Mesa no válida. Vuelve a escanear un QR de mesa válido o elige Para llevar.',
+    errorTableInactive: 'Esta mesa no está disponible. Vuelve a escanear un QR de mesa válido o elige Para llevar.',
     errorTrackingToken: 'Ya no se puede seguir este pedido desde este dispositivo. Consulta al personal.',
     errorGeneric: 'No se pudo enviar el pedido. Inténtalo de nuevo.',
     statusCancelledTitle: 'Pedido cancelado',
@@ -1544,8 +1570,8 @@ export const GUEST_ORDER_LABELS: Record<
     errorInsufficientStock: 'Scorte insufficienti per alcuni prodotti. Riduci la quantità e riprova.',
     errorOrderAccepted: 'L\'ordine è già stato accettato (o pagato) e non può essere modificato. Chiedi al personale.',
     errorPriceChanged: 'Prezzi o promozioni sono cambiati. Controlla il totale e invia di nuovo.',
-    errorTableInvalid: 'Tavolo non valido. Seleziona un tavolo attivo o Asporto.',
-    errorTableInactive: 'Questo tavolo non è disponibile. Seleziona un altro tavolo o Asporto.',
+    errorTableInvalid: 'Tavolo non valido. Scansiona di nuovo un QR tavolo valido o scegli Asporto.',
+    errorTableInactive: 'Questo tavolo non è disponibile. Scansiona di nuovo un QR tavolo valido o scegli Asporto.',
     errorTrackingToken: 'Non è più possibile seguire questo ordine da questo dispositivo. Chiedi al personale.',
     errorGeneric: 'Impossibile inviare l\'ordine. Riprova.',
     statusCancelledTitle: 'Ordine annullato',
@@ -1575,8 +1601,8 @@ export const GUEST_ORDER_LABELS: Record<
     errorInsufficientStock: 'Недостаточно остатка для некоторых блюд. Уменьшите количество и попробуйте снова.',
     errorOrderAccepted: 'Заказ уже принят (или оплачен) и не может быть изменён. Обратитесь к персоналу.',
     errorPriceChanged: 'Цены или акции изменились. Проверьте сумму и отправьте снова.',
-    errorTableInvalid: 'Недействительный стол. Выберите активный стол или «Навынос».',
-    errorTableInactive: 'Этот стол недоступен. Выберите другой стол или «Навынос».',
+    errorTableInvalid: 'Недействительный стол. Отсканируйте действительный QR-код стола или выберите «Навынос».',
+    errorTableInactive: 'Этот стол недоступен. Отсканируйте действительный QR-код стола или выберите «Навынос».',
     errorTrackingToken: 'Отслеживание заказа на этом устройстве больше недоступно. Обратитесь к персоналу.',
     errorGeneric: 'Не удалось отправить заказ. Попробуйте снова.',
     statusCancelledTitle: 'Заказ отменён',

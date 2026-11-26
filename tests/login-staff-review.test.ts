@@ -116,9 +116,9 @@ describe('login page staff mode UI contract and field isolation', () => {
     assert.match(loginSource, /data-testid="login-staff-shop-identifier"/);
     assert.match(
       loginSource,
-      /tx\(\s*['"]Tên cửa hàng hoặc liên kết \*['"]\s*,\s*['"]Store name or link \*['"]\s*\)/
+      /tx\(\s*['"]Slug \/ mã cửa hàng hoặc liên kết \*['"]\s*,\s*['"]Store slug \/ ID or link \*['"]\s*\)/
     );
-    assert.match(loginSource, /autoComplete="organization"/);
+    assert.match(loginSource, /autoComplete="off"/);
     assert.match(loginSource, /spellCheck=\{false\}/);
 
     // Staff username field

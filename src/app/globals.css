@@ -19,6 +19,15 @@
   html.dark body {
     @apply bg-slate-950 text-slate-100;
   }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }
 
 /* Automatic Dark Mode adaptation for standard dashboard cards & surfaces (excluding .qr-light-surface) */
@@ -205,6 +214,234 @@ html:not(.dark) .theme-surface-page .bg-purple-500\/20:not(.keep-dark-surface) {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Mobile dashboard bottom navigation scroll padding & focus clearance */
+.mobile-bottom-nav-scroller {
+  scroll-padding-inline: 2.25rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+  html {
+    scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Container-adaptive Opening Hours & Time Schedule Picker */
+.opening-hours-container {
+  container-type: inline-size;
+  container-name: opening-hours;
+}
+
+.opening-hours-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+@container opening-hours (min-width: 540px) {
+  .opening-hours-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container opening-hours (min-width: 820px) {
+  .opening-hours-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.opening-hours-day-card {
+  container-type: inline-size;
+  container-name: opening-hours-day;
+}
+
+.opening-hours-time-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.375rem;
+}
+
+@container opening-hours-day (max-width: 225px) {
+  .opening-hours-time-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .opening-hours-time-arrow {
+    display: none;
+  }
+}
+
+/* ============================================================================
+   AppDataTable: Sticky viewport-pinned empty/loading states & responsive pagination
+   ============================================================================ */
+.app-data-table {
+  container-type: inline-size;
+  container-name: app-data-table;
+}
+
+.app-data-table .rdt_noData {
+  justify-content: flex-start !important;
+  padding: 0 !important;
+}
+
+.app-data-table .rdt_noData > [role='cell'] {
+  position: sticky;
+  inset-inline-start: 0;
+  flex: 0 0 auto;
+  width: 100%;
+  width: min(100%, 100cqi);
+  max-width: 100cqi;
+  box-sizing: border-box;
+  padding: 12px 16px;
+}
+
+.app-data-table .rdt_noData > [role='cell'] > [role='status'] {
+  width: 100%;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.app-data-table .rdt_bodyOverlayEmpty {
+  justify-content: flex-start;
+}
+
+.app-data-table .rdt_bodyOverlayEmpty > * {
+  position: sticky;
+  inset-inline-start: 0;
+  flex: 0 0 auto;
+  width: 100%;
+  width: min(100%, 100cqi);
+  max-width: 100cqi;
+  box-sizing: border-box;
+  padding-inline: 16px;
+}
+
+.app-data-table .app-data-table-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  padding: 8px 14px;
+  min-height: 44px;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.app-data-table .app-data-table-pagination-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.app-data-table .app-data-table-pagination-rows {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.app-data-table .app-data-table-pagination-row-label {
+  margin: 0;
+  flex-shrink: 1;
+  overflow-wrap: break-word;
+}
+
+.app-data-table .app-data-table-pagination-select-wrap {
+  margin-left: 0;
+  min-height: 32px;
+  height: auto;
+}
+
+.app-data-table .app-data-table-pagination-select {
+  min-height: 30px;
+  min-width: 54px;
+  padding-block: 4px;
+}
+
+.app-data-table .app-data-table-pagination-range {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.app-data-table .app-data-table-pagination-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.app-data-table .app-data-table-pagination-btn {
+  border-radius: 8px;
+  min-width: 32px;
+  min-height: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+}
+
+@container app-data-table (max-width: 599px) {
+  .app-data-table .app-data-table-pagination {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .app-data-table .app-data-table-pagination-meta {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px 12px;
+  }
+
+  .app-data-table .app-data-table-pagination-select-wrap {
+    min-height: 36px;
+  }
+
+  .app-data-table .app-data-table-pagination-select {
+    min-height: 34px;
+  }
+
+  .app-data-table .app-data-table-pagination-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .app-data-table .app-data-table-pagination-btn {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .app-data-table .app-data-table-pagination-btn {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .app-data-table .app-data-table-pagination-select-wrap {
+    min-height: 44px;
+  }
+
+  .app-data-table .app-data-table-pagination-select {
+    min-height: 42px;
+  }
 }
 
 /* ============================================================================

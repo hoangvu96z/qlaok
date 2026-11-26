@@ -19,14 +19,14 @@ test('Production password reset links ignore caller-controlled origins', () => {
   const previousNodeEnv = mutableEnv.NODE_ENV;
   const previousRedirectUri = mutableEnv.ZITADEL_REDIRECT_URI;
   mutableEnv.NODE_ENV = 'production';
-  delete mutableEnv.ZITADEL_REDIRECT_URI;
+  mutableEnv.ZITADEL_REDIRECT_URI = 'https://shop.example.test/api/auth/callback';
   try {
     assert.equal(
       buildZitadelPasswordResetUrlTemplate('https://attacker.example', {
         issuerUrl: 'https://auth.vunph.click',
         webRedirectUri: 'https://attacker.example/api/auth/callback',
       }),
-      'https://qlaok.vunph.click/login?mode=reset&userID={{.UserID}}&code={{.Code}}&orgID={{.OrgID}}'
+      'https://shop.example.test/login?mode=reset&userID={{.UserID}}&code={{.Code}}&orgID={{.OrgID}}'
     );
     assert.equal(
       buildQlaokPasswordResetUrl({
@@ -39,7 +39,7 @@ test('Production password reset links ignore caller-controlled origins', () => {
           webRedirectUri: 'https://attacker.example/api/auth/callback',
         },
       }),
-      'https://qlaok.vunph.click/login?mode=reset&userID=289911223344556677&code=123456&lang=vi'
+      'https://shop.example.test/login?mode=reset&userID=289911223344556677&code=123456&lang=vi'
     );
   } finally {
     if (previousNodeEnv === undefined) delete mutableEnv.NODE_ENV;

@@ -67,7 +67,7 @@ export async function GET(req: Request) {
               : 'Connected (schema ready)',
         garageConfigured: isGarageConfigured(),
         geminiConfigured: Boolean(getGeminiClient()),
-        aiProvider: `9router (${getGeminiClient()?.baseUrl || 'https://vunph.click/v1'} • text: ${getGeminiClient()?.model || 'combo1'} • vision: ${getGeminiClient()?.visionModel || 'combo2'})`,
+        aiProvider: `9router (${getGeminiClient()?.baseUrl || 'unconfigured'} • text: ${getGeminiClient()?.model || 'combo1'} • vision: ${getGeminiClient()?.visionModel || 'combo2'})`,
       },
       counts,
         }

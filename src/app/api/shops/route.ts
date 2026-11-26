@@ -157,11 +157,22 @@ export async function GET(req: Request) {
     }
 
     const view = (searchParams.get('view') ?? '').trim().toLowerCase();
-    const bundle = await dbGetStorefrontBundle(slug, {
-      allowUnpublished,
-      allowedUnpublishedShopIds,
-      includePosts: view !== 'menu',
-    });
+    let bundle;
+    try {
+      bundle = await dbGetStorefrontBundle(slug, {
+        allowUnpublished,
+        allowedUnpublishedShopIds,
+        includePosts: view !== 'menu',
+      });
+    } catch {
+      return NextResponse.json(
+        {
+          error: 'Không thể tải thông tin cửa hàng. Vui lòng thử lại.',
+          code: 'STOREFRONT_UNAVAILABLE',
+        },
+        { status: 503 }
+      );
+    }
     if (!bundle) {
       return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
     }
@@ -238,10 +249,15 @@ export async function GET(req: Request) {
         );
       }
       const scopedShops = data.shops.filter((s) => s.id === boundShopId);
+      const scopedShopPlans =
+        data.shopPlans && data.shopPlans[boundShopId]
+          ? { [boundShopId]: data.shopPlans[boundShopId] }
+          : {};
       return NextResponse.json({
         ...data,
         shops: scopedShops,
         memberships: { [boundShopId]: staffCheck.membership },
+        shopPlans: scopedShopPlans,
       });
     }
     let data;
@@ -303,10 +319,15 @@ export async function GET(req: Request) {
         );
       }
       const scopedShops = data.shops.filter((s) => s.id === boundShopId);
+      const scopedShopPlans =
+        data.shopPlans && data.shopPlans[boundShopId]
+          ? { [boundShopId]: data.shopPlans[boundShopId] }
+          : {};
       return NextResponse.json({
         ...data,
         shops: scopedShops,
         memberships: { [boundShopId]: staffCheck.membership },
+        shopPlans: scopedShopPlans,
       });
     }
 

@@ -6,5 +6,7 @@ node_modules
 .local-db
 .agy-runs/
 .playwright-cli/
+output/
+mobile/dist/
 qlaok-handoff.zip
 tsconfig.tsbuildinfo

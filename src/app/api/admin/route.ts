@@ -19,9 +19,9 @@ import {
 import {
   dbGetAllOrders,
   dbGetOrderById,
+  dbGetPlatformTodayOrderMetrics,
   dbUpdateOrderStatus,
   enrichItemsWithInventory,
-  getVietnamDateKey,
 } from '@/lib/mpos-store';
 import {
   SEED_CATEGORIES,
@@ -52,6 +52,9 @@ import {
   recordOrderAuditLog,
   requireSuperAdmin,
 } from '@/lib/server-auth';
+import { isGarageConfigured } from '@/lib/garage-storage';
+import { isR2Configured } from '@/lib/r2';
+import { sanitizeSystemEndpointOrigin } from '@/lib/admin-system-health';
 
 export async function GET(req: Request) {
   try {
@@ -264,15 +267,41 @@ export async function GET(req: Request) {
       retail: shops.filter((s) => s.vertical === 'retail').length,
     };
 
-    const todayVnKey = getVietnamDateKey();
+    const nowDate = new Date();
+    let todayOrderMetrics;
+    try {
+      todayOrderMetrics = await dbGetPlatformTodayOrderMetrics({
+        fallbackOrders: allOrders,
+        now: nowDate,
+      });
+    } catch (todayOrdersErr) {
+      const message =
+        todayOrdersErr instanceof Error
+          ? todayOrdersErr.message
+          : 'Truy vấn bị từ chối';
+      return NextResponse.json(
+        {
+          error: `Lỗi truy vấn bảng dữ liệu quản trị (orders): ${message}`,
+          code: 'ADMIN_DB_QUERY_FAILED',
+          table: 'orders',
+        },
+        { status: 500 }
+      );
+    }
+
     const validOrders = allOrders.filter((o) => o.status !== 'cancelled');
     const globalMposGmv = validOrders.reduce(
       (sum, o) => sum + Number(o.total_amount || 0),
       0
     );
-    const todayMposGmv = validOrders
-      .filter((o) => getVietnamDateKey(o.created_at) === todayVnKey)
-      .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+    const {
+      todayOrdersCount,
+      todayMposGmv,
+      todayPaidOrdersCount,
+      todayPaidMposGmv,
+      dateKey: todayOrdersDateKey,
+      statusSemantics: todayOrdersStatusSemantics,
+    } = todayOrderMetrics;
 
     // Analytics & Language breakdown
     const scanDoorCount = events.filter(
@@ -344,6 +373,8 @@ export async function GET(req: Request) {
         totalItems: items.length,
         totalPosts: posts.length,
         totalOrders: allOrders.length,
+        todayOrdersCount,
+        todayPaidOrdersCount,
         newOrdersCount: allOrders.filter((o) => o.status === 'new').length,
         preparingOrdersCount: allOrders.filter((o) => o.status === 'preparing')
           .length,
@@ -353,6 +384,9 @@ export async function GET(req: Request) {
           .length,
         globalMposGmv,
         todayMposGmv,
+        todayPaidMposGmv,
+        todayOrdersDateKey,
+        todayOrdersStatusSemantics,
         totalQrScans: scanDoorCount + scanTableCount,
         scanDoorCount,
         scanTableCount,
@@ -373,10 +407,14 @@ export async function GET(req: Request) {
       systemHealth: {
         supabaseConnected: true,
         supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-        aiGatewayUrl: process.env.AI_BASE_URL || 'https://vunph.click/v1',
+        aiGatewayUrl: sanitizeSystemEndpointOrigin(process.env.AI_BASE_URL) || '',
         aiTextModel: process.env.AI_MODEL || 'combo1',
         aiVisionModel: process.env.AI_VISION_MODEL || 'combo2',
-        r2Configured: Boolean(process.env.R2_ACCOUNT_ID),
+        aiConfigured: Boolean(
+          process.env.AI_BASE_URL?.trim() && process.env.AI_API_KEY?.trim()
+        ),
+        garageConfigured: isGarageConfigured(),
+        r2Configured: isR2Configured(),
         demoReseedAllowed: shouldAutoSeedDemoData(),
         tableCounts: {
           profiles: profiles.length,
@@ -388,7 +426,7 @@ export async function GET(req: Request) {
           payment_transactions: transactions.length,
           mpos_orders: allOrders.length,
         },
-        serverTime: new Date().toISOString(),
+        serverTime: nowDate.toISOString(),
       },
     });
   } catch (error) {
@@ -555,13 +593,16 @@ export async function POST(req: Request) {
         phone = '',
         plan = 'free',
       } = body as {
-        email: string;
-        fullName?: string;
-        phone?: string;
+        email?: unknown;
+        fullName?: unknown;
+        phone?: unknown;
         plan?: PlanTier;
       };
 
-      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedEmail =
+        typeof email === 'string' ? email.trim().toLowerCase() : '';
+      const normalizedFullName = typeof fullName === 'string' ? fullName : '';
+      const normalizedPhone = typeof phone === 'string' ? phone : '';
       if (!normalizedEmail || !normalizedEmail.includes('@')) {
         return NextResponse.json(
           { error: 'Email không hợp lệ.' },
@@ -608,8 +649,8 @@ export async function POST(req: Request) {
       const invitationProfile = buildAdminOwnerInvitationProfile({
         id: newOwnerId,
         email: normalizedEmail,
-        fullName,
-        phone,
+        fullName: normalizedFullName,
+        phone: normalizedPhone,
         plan,
         planExpiresAt: expiresAt,
       });
@@ -623,7 +664,38 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: error.message }, { status: 400 });
       }
 
-      await recordSuccessfulAudit();
+      const createdOwnerId =
+        created &&
+        typeof created === 'object' &&
+        typeof (created as { id?: unknown }).id === 'string'
+          ? (created as { id: string }).id.trim()
+          : '';
+      if (!createdOwnerId) {
+        return NextResponse.json(
+          {
+            error: 'Không thể tạo hồ sơ chủ quán.',
+            code: 'OWNER_CREATE_FAILED',
+          },
+          { status: 500 }
+        );
+      }
+
+      await recordSuccessfulAudit({
+        targetId: createdOwnerId,
+        details: {
+          plan:
+            typeof (created as { plan?: unknown }).plan === 'string'
+              ? (created as { plan: string }).plan
+              : plan,
+          email:
+            typeof (created as { email?: unknown }).email === 'string'
+              ? (created as { email: string }).email
+              : normalizedEmail,
+          ownerInvitePending:
+            (created as { owner_invite_pending?: unknown })
+              .owner_invite_pending === true,
+        },
+      });
       return NextResponse.json({ owner: created }, { status: 201 });
     }
 

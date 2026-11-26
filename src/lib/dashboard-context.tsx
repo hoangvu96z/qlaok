@@ -8,7 +8,7 @@ import React, {
   useCallback,
 } from 'react';
 import { useRouter } from 'next/navigation';
-import { Profile, Shop, ShopMembership } from '@/types/qlaok';
+import { PlanTier, Profile, Shop, ShopMembership } from '@/types/qlaok';
 import {
   clearStoredAuthOwner,
   getAuthHeaders,
@@ -17,10 +17,16 @@ import {
   setStoredAuthOwner,
 } from '@/lib/auth-session';
 import { CLIENT_ALL_SHOP_PERMISSIONS } from '@/lib/dashboard-nav';
+import {
+  parseAuthoritativePlanTier,
+  parseShopPlansRecord,
+} from '@/lib/dashboard-catalog';
 
 interface DashboardContextValue {
   shops: Shop[];
   activeShop: Shop | null;
+  activeShopPlan: PlanTier | null;
+  shopPlans: Record<string, PlanTier>;
   activeMembership: ShopMembership | null;
   memberships: Record<string, ShopMembership>;
   profile: Profile | null;
@@ -31,6 +37,7 @@ interface DashboardContextValue {
   membershipsLoaded: boolean;
   selectShop: (shopId: string) => void;
   updateActiveShop: (updatedShop: Shop) => void;
+  setShopPlan: (shopId: string, plan: PlanTier) => void;
   refreshDashboard: () => Promise<void>;
 }
 
@@ -45,6 +52,8 @@ function buildLoginRedirect(): string {
 const DashboardContext = createContext<DashboardContextValue>({
   shops: [],
   activeShop: null,
+  activeShopPlan: null,
+  shopPlans: {},
   activeMembership: null,
   memberships: {},
   profile: null,
@@ -53,12 +62,14 @@ const DashboardContext = createContext<DashboardContextValue>({
   membershipsLoaded: false,
   selectShop: () => {},
   updateActiveShop: () => {},
+  setShopPlan: () => {},
   refreshDashboard: async () => {},
 });
 
 export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [shops, setShops] = useState<Shop[]>([]);
+  const [shopPlans, setShopPlans] = useState<Record<string, PlanTier>>({});
   const [memberships, setMemberships] = useState<
     Record<string, ShopMembership>
   >({});
@@ -130,6 +141,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
       const data = await res.json();
       let loadedShops: Shop[] = data.shops || [];
+      let loadedShopPlans: Record<string, PlanTier> = parseShopPlansRecord(
+        data.shopPlans,
+        loadedShops.map((s) => s.id)
+      );
       const loadedMemberships: Record<string, ShopMembership> =
         data.memberships && typeof data.memberships === 'object'
           ? { ...(data.memberships as Record<string, ShopMembership>) }
@@ -150,6 +165,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         if (allRes.ok) {
           const allData = await allRes.json();
           loadedShops = allData.shops || [];
+          loadedShopPlans = parseShopPlansRecord(
+            allData.shopPlans,
+            loadedShops.map((s) => s.id)
+          );
         }
       }
 
@@ -177,6 +196,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       setProfile(loadedProfile);
       setStoredAuthOwner(loadedProfile);
       setShops(loadedShops);
+      setShopPlans(loadedShopPlans);
 
       if (loadedShops.length === 0) {
         router.replace('/onboarding');
@@ -256,8 +276,20 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  const setShopPlan = useCallback((shopId: string, plan: PlanTier) => {
+    const cleanShopId = (shopId || '').trim();
+    const validPlan = parseAuthoritativePlanTier(plan);
+    if (!cleanShopId || !validPlan) return;
+    setShopPlans((prev) =>
+      prev[cleanShopId] === validPlan
+        ? prev
+        : { ...prev, [cleanShopId]: validPlan }
+    );
+  }, []);
+
   const activeShop =
     shops.find((s) => s.id === activeShopId) || shops[0] || null;
+  const activeShopPlan = activeShop ? (shopPlans[activeShop.id] ?? null) : null;
   const activeMembership = activeShop
     ? memberships[activeShop.id] || null
     : null;
@@ -267,6 +299,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       value={{
         shops,
         activeShop,
+        activeShopPlan,
+        shopPlans,
         activeMembership,
         memberships,
         profile,
@@ -275,6 +309,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         membershipsLoaded,
         selectShop,
         updateActiveShop,
+        setShopPlan,
         refreshDashboard,
       }}
     >

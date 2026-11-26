@@ -230,9 +230,7 @@ function LoginContent() {
     didApplyInitialLocaleRef.current = true;
     const langParam = searchParams.get('lang') || searchParams.get('locale');
     if (langParam === 'en' || langParam === 'vi') {
-      if (langParam !== locale) {
-        setLocale(langParam);
-      }
+      setLocale(langParam);
     }
   }, [searchParams, setLocale]);
 
@@ -430,8 +428,8 @@ function LoginContent() {
         if (!cleanShopIdentifier || !cleanUsername || !staffPassword) {
           throw new Error(
             tx(
-              'Vui lòng nhập đầy đủ Cửa hàng, Tên đăng nhập và Mật khẩu nhân viên.',
-              'Please enter Store, Username, and Staff Password.'
+              'Vui lòng nhập đầy đủ Slug / mã cửa hàng (hoặc liên kết), Tên đăng nhập và Mật khẩu nhân viên.',
+              'Please enter Store slug / ID (or link), Username, and Staff Password.'
             )
           );
         }
@@ -1061,24 +1059,24 @@ function LoginContent() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col justify-between relative overflow-hidden">
+    <div className="min-h-screen bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100 flex flex-col justify-between relative overflow-hidden">
       {/* Decorative Background */}
-      <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[650px] h-[650px] rounded-full bg-amber-500/10 blur-[140px]" />
+      <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[650px] h-[650px] rounded-full bg-amber-500/15 dark:bg-amber-500/10 blur-[140px]" />
 
       {/* Top Navigation */}
-      <header className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 flex items-center justify-between">
+      <header className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 flex items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm text-stone-400 hover:text-white transition"
+          className="inline-flex min-h-9 items-center gap-2 text-sm text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white transition"
         >
           <ArrowLeft className="w-4 h-4" />
           {tx('Về trang chủ Qlaok', 'Back to Qlaok Home')}
         </Link>
 
         <div className="flex items-center gap-3">
-          <AppLanguageSwitcher variant="dark" />
+          <AppLanguageSwitcher />
           <ThemeToggle />
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" aria-label={tx('Về trang chủ Qlaok', 'Back to Qlaok Home')} className="flex items-center gap-2">
             <BrandLogo />
           </Link>
         </div>
@@ -1086,10 +1084,10 @@ function LoginContent() {
 
       {/* Main Card */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md bg-stone-900/90 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
+        <div className="w-full max-w-md bg-white/95 border border-stone-200 dark:bg-stone-900/90 dark:border-stone-800 rounded-3xl p-6 sm:p-8 shadow-xl dark:shadow-2xl backdrop-blur-xl">
           {/* Header */}
           <div className="mb-6">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-semibold mb-3">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-500/10 dark:border-amber-500/20 dark:text-amber-300 text-xs font-semibold mb-3">
               <Sparkles className="w-3.5 h-3.5" />
               {authRequestId
                 ? tx('Qlaok', 'Qlaok')
@@ -1116,7 +1114,7 @@ function LoginContent() {
                       )
                       : tx('Chào mừng bạn trở lại', 'Welcome back')}
             </div>
-            <h1 className="text-2xl font-black text-white">
+            <h1 className="text-2xl font-black text-stone-900 dark:text-white">
               {isOwnerRegistration
                 ? registrationStep === 'verify_email'
                   ? tx('Xác thực email tài khoản', 'Verify your email address')
@@ -1141,7 +1139,7 @@ function LoginContent() {
                       ? tx('Đăng nhập Nhân viên', 'Staff Sign In')
                       : tx('Đăng nhập Chủ quán', 'Sign in as Owner')}
             </h1>
-            <p className="text-xs text-stone-400 mt-1">
+            <p className="text-xs text-stone-600 dark:text-stone-400 mt-1">
               {isOwnerRegistration
                 ? registrationStep === 'verify_email'
                   ? tx(
@@ -1179,8 +1177,8 @@ function LoginContent() {
                             )
                     : mode === 'staff'
                       ? tx(
-                          'Nhập tên cửa hàng hoặc liên kết, tài khoản và mật khẩu do chủ quán cấp để vào quầy đơn hàng.',
-                          'Enter the store name or link, username, and password issued by your shop owner.'
+                          'Nhập slug / mã cửa hàng (hoặc liên kết cửa hàng), tên đăng nhập và mật khẩu do chủ quán cấp để vào quầy đơn hàng.',
+                          'Enter the store slug / ID (or store link), username, and password issued by your shop owner.'
                         )
                       : tx(
                           'Đăng nhập để quản lý cửa hàng của bạn trên Qlaok.',
@@ -1192,7 +1190,7 @@ function LoginContent() {
           {!authRequestId && (
           <>
           {/* Mode Tabs */}
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-stone-950 border border-stone-800 mb-6">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-stone-100 border border-stone-200 dark:bg-stone-950 dark:border-stone-800 mb-6">
             <button
               type="button"
               data-testid="login-mode-owner-btn"
@@ -1205,10 +1203,10 @@ function LoginContent() {
                   setResetStep('request_form');
                 }
               }}
-              className={`py-2 rounded-lg text-xs font-bold transition ${
+              className={`min-h-9 py-2 rounded-lg text-xs font-bold transition ${
                 mode === 'login'
-                  ? 'bg-amber-500 text-stone-950 shadow'
-                  : 'text-stone-400 hover:text-stone-200'
+                  ? 'bg-amber-400 text-stone-950 shadow'
+                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
               }`}
             >
               {tx('Đăng nhập', 'Sign In')}
@@ -1224,10 +1222,10 @@ function LoginContent() {
                   setResetStep('request_form');
                 }
               }}
-              className={`py-2 rounded-lg text-xs font-bold transition ${
+              className={`min-h-9 py-2 rounded-lg text-xs font-bold transition ${
                 mode === 'register'
-                  ? 'bg-amber-500 text-stone-950 shadow'
-                  : 'text-stone-400 hover:text-stone-200'
+                  ? 'bg-amber-400 text-stone-950 shadow'
+                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
               }`}
             >
               {tx('Đăng ký', 'Register')}
@@ -1244,10 +1242,10 @@ function LoginContent() {
                   setResetStep('request_form');
                 }
               }}
-              className={`py-2 rounded-lg text-xs font-bold transition ${
+              className={`min-h-9 py-2 rounded-lg text-xs font-bold transition ${
                 mode === 'reset'
-                  ? 'bg-amber-500 text-stone-950 shadow'
-                  : 'text-stone-400 hover:text-stone-200'
+                  ? 'bg-amber-400 text-stone-950 shadow'
+                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
               }`}
             >
               {tx('Khôi phục', 'Reset')}
@@ -1261,10 +1259,10 @@ function LoginContent() {
                 setDuplicateEmailDetected(false);
                 setMessage(null);
               }}
-              className={`py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 ${
+              className={`min-h-9 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 ${
                 mode === 'staff'
-                  ? 'bg-amber-500 text-stone-950 shadow'
-                  : 'text-stone-400 hover:text-stone-200'
+                  ? 'bg-amber-400 text-stone-950 shadow'
+                  : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -1285,13 +1283,13 @@ function LoginContent() {
               }
               className={`mb-4 p-3.5 rounded-xl border text-xs leading-relaxed flex flex-col gap-2 ${
                 message.type === 'error'
-                  ? 'bg-red-500/10 border-red-500/30 text-red-300'
-                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  ? 'bg-red-50 border-red-200 text-red-800 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-300'
               }`}
             >
               <div className="flex items-start gap-2">
                 {message.type === 'success' && (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 )}
                 <span>{message.text}</span>
               </div>
@@ -1306,7 +1304,7 @@ function LoginContent() {
                     setDuplicateEmailDetected(false);
                     setMessage(null);
                   }}
-                  className="self-start text-xs font-bold text-amber-300 hover:text-amber-200 underline"
+                  className="self-start inline-flex min-h-8 items-center text-xs font-bold text-amber-800 hover:text-amber-950 dark:text-amber-300 dark:hover:text-amber-200 underline"
                 >
                   {tx(
                     'Chuyển sang Đăng nhập với email này →',
@@ -1324,44 +1322,55 @@ function LoginContent() {
                 <div>
                   <label
                     htmlFor="staff-shop-identifier"
-                    className="block text-xs font-medium text-stone-300 mb-1.5"
+                    className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                   >
                     {tx(
-                      'Tên cửa hàng hoặc liên kết *',
-                      'Store name or link *'
+                      'Slug / mã cửa hàng hoặc liên kết *',
+                      'Store slug / ID or link *'
                     )}
                   </label>
                   <div className="relative">
-                    <Store className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Store className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="staff-shop-identifier"
                       data-testid="login-staff-shop-identifier"
                       type="text"
                       required
-                      autoComplete="organization"
+                      autoComplete="off"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
+                      aria-describedby="staff-shop-identifier-hint"
                       value={shopIdentifier}
                       onChange={(e) => setShopIdentifier(e.target.value)}
                       placeholder={tx(
-                        'VD: Phở Hội An',
-                        'e.g. Pho Hoi An'
+                        'VD: pho-hoi-an, /s/pho-hoi-an hoặc mã cửa hàng',
+                        'e.g. pho-hoi-an, /s/pho-hoi-an, or store ID'
                       )}
-                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                     />
                   </div>
+                  <p
+                    id="staff-shop-identifier-hint"
+                    data-testid="login-staff-shop-identifier-hint"
+                    className="mt-1.5 text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed"
+                  >
+                    {tx(
+                      'Dùng slug (đường dẫn ngắn), mã cửa hàng (ID) hoặc liên kết /s/... do chủ quán cấp — không dùng tên hiển thị của quán.',
+                      'Use the store slug, store ID, or /s/... link provided by the owner — not the store display name.'
+                    )}
+                  </p>
                 </div>
 
                 <div>
                   <label
                     htmlFor="staff-username"
-                    className="block text-xs font-medium text-stone-300 mb-1.5"
+                    className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                   >
                     {tx('Tên đăng nhập *', 'Username *')}
                   </label>
                   <div className="relative">
-                    <UserCheck className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <UserCheck className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="staff-username"
                       data-testid="login-staff-username"
@@ -1379,7 +1388,7 @@ function LoginContent() {
                         'VD: thungan_casang',
                         'e.g. cashier_morning'
                       )}
-                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                 </div>
@@ -1387,12 +1396,12 @@ function LoginContent() {
                 <div>
                   <label
                     htmlFor="staff-password"
-                    className="block text-xs font-medium text-stone-300 mb-1.5"
+                    className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                   >
                     {tx('Mật khẩu *', 'Password *')}
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="staff-password"
                       data-testid="login-staff-password"
@@ -1406,23 +1415,23 @@ function LoginContent() {
                         'Nhập mật khẩu do chủ quán cấp',
                         'Enter password provided by shop owner'
                       )}
-                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                 </div>
               </>
             ) : isOwnerRegistration && registrationStep === 'verify_email' ? (
               <>
-                <div className="p-3.5 rounded-2xl bg-stone-950/90 border border-stone-800/90 flex items-start gap-3">
-                  <Mail className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                  <div className="text-xs text-stone-300 leading-relaxed">
-                    <p className="font-semibold text-white mb-0.5">
+                <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 dark:bg-stone-950/90 dark:border-stone-800/90 flex items-start gap-3">
+                  <Mail className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                    <p className="font-semibold text-stone-900 dark:text-white mb-0.5">
                       {tx(
                         'Kiểm tra hộp thư của bạn',
                         'Check your email inbox'
                       )}
                     </p>
-                    <p className="text-stone-400">
+                    <p className="text-stone-600 dark:text-stone-400">
                       {tx(
                         `Nếu email này có thể đăng ký tài khoản mới, mã xác thực đã được gửi đến ${email.trim().toLowerCase()}. Nếu đã có tài khoản, hãy dùng liên kết đặt lại mật khẩu trong email.`,
                         `If this email can create a new account, a verification code was sent to ${email.trim().toLowerCase()}. If it already has an account, use the password reset link in the email.`
@@ -1434,12 +1443,12 @@ function LoginContent() {
                 <div>
                   <label
                     htmlFor="owner-verification-code"
-                    className="block text-xs font-medium text-stone-300 mb-1.5"
+                    className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                   >
                     {tx('Mã xác thực email *', 'Email verification code *')}
                   </label>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <KeyRound className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="owner-verification-code"
                       data-testid="register-verification-code"
@@ -1457,7 +1466,7 @@ function LoginContent() {
                         'Nhập mã xác thực từ email',
                         'Enter code from your email'
                       )}
-                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white tracking-widest font-mono placeholder:tracking-normal placeholder:font-sans placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 tracking-widest font-mono placeholder:tracking-normal placeholder:font-sans placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                 </div>
@@ -1470,7 +1479,7 @@ function LoginContent() {
                       resendingCode || loading || resendCooldownSec > 0
                     }
                     onClick={handleResendVerificationCode}
-                    className="text-amber-400 hover:underline disabled:opacity-50 font-medium inline-flex items-center gap-1"
+                    className="text-amber-700 dark:text-amber-400 hover:underline disabled:opacity-50 font-medium inline-flex min-h-8 items-center gap-1"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${resendingCode ? 'animate-spin' : ''}`}
@@ -1496,7 +1505,7 @@ function LoginContent() {
                       setResendCooldownSec(0);
                       setMessage(null);
                     }}
-                    className="text-stone-400 hover:text-white font-medium"
+                    className="inline-flex min-h-8 items-center text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white font-medium"
                   >
                     {tx('← Đổi thông tin đăng ký', '← Edit registration info')}
                   </button>
@@ -1505,9 +1514,9 @@ function LoginContent() {
             ) : mode === 'reset' ? (
               resetStep === 'complete_success' ? (
                 <>
-                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs leading-relaxed flex flex-col gap-2">
-                    <div className="flex items-center gap-2 font-semibold text-emerald-200">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-300 text-xs leading-relaxed flex flex-col gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-emerald-900 dark:text-emerald-200">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>
                         {tx(
                           'Mật khẩu đã được cập nhật thành công!',
@@ -1515,7 +1524,7 @@ function LoginContent() {
                         )}
                       </span>
                     </div>
-                    <p className="text-stone-300">
+                    <p className="text-stone-700 dark:text-stone-300">
                       {tx(
                         'Bây giờ bạn có thể đăng nhập vào tài khoản Chủ quán của mình bằng mật khẩu mới vừa tạo.',
                         'You can now sign in to your Shop Owner account with your newly created password.'
@@ -1530,7 +1539,7 @@ function LoginContent() {
                       setResetStep('request_form');
                       setMessage(null);
                     }}
-                    className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+                    className="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
                   >
                     <span>{tx('Đăng nhập ngay', 'Sign in now')}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -1538,13 +1547,13 @@ function LoginContent() {
                 </>
               ) : resetStep === 'request_sent' ? (
                 <>
-                  <div className="p-4 rounded-2xl bg-stone-950/90 border border-stone-800/90 flex items-start gap-3">
-                    <Mail className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                    <div className="text-xs text-stone-300 leading-relaxed">
-                      <p className="font-semibold text-white mb-1">
+                  <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 dark:bg-stone-950/90 dark:border-stone-800/90 flex items-start gap-3">
+                    <Mail className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                      <p className="font-semibold text-stone-900 dark:text-white mb-1">
                         {tx('Kiểm tra hộp thư của bạn', 'Check your email inbox')}
                       </p>
-                      <p className="text-stone-400">
+                      <p className="text-stone-600 dark:text-stone-400">
                         {tx(
                           `Nếu ${email.trim().toLowerCase()} đã được đăng ký tài khoản, chúng tôi đã gửi liên kết đặt lại mật khẩu tới hộp thư này. Vui lòng kiểm tra email (bao gồm cả thư mục Thư rác / Spam) và bấm vào liên kết để tạo mật khẩu mới.`,
                           `If ${email.trim().toLowerCase()} is registered with Qlaok, we have sent a password reset link to this address. Please check your inbox (including Spam/Junk folder) and follow the link to set a new password.`
@@ -1561,7 +1570,7 @@ function LoginContent() {
                         setResetStep('request_form');
                         setMessage(null);
                       }}
-                      className="w-full py-3 rounded-xl bg-stone-950 hover:bg-stone-800/80 border border-stone-800 text-xs font-semibold text-amber-300 transition flex items-center justify-center gap-2"
+                      className="w-full py-3 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 dark:bg-stone-950 dark:hover:bg-stone-800/80 dark:border-stone-800 text-xs font-semibold dark:text-amber-300 transition flex items-center justify-center gap-2"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>
@@ -1580,7 +1589,7 @@ function LoginContent() {
                         setResetStep('request_form');
                         setMessage(null);
                       }}
-                      className="text-center text-xs text-stone-400 hover:text-white font-medium py-2"
+                      className="min-h-9 text-center text-xs text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white font-medium py-2"
                     >
                       {tx('← Quay lại Đăng nhập', '← Back to Sign In')}
                     </button>
@@ -1588,13 +1597,13 @@ function LoginContent() {
                 </>
               ) : resetStep === 'complete_form' ? (
                 <>
-                  <div className="p-3.5 rounded-2xl bg-stone-950/90 border border-stone-800/90 flex items-start gap-3">
-                    <KeyRound className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                    <div className="text-xs text-stone-300 leading-relaxed">
-                      <p className="font-semibold text-white mb-0.5">
+                  <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 dark:bg-stone-950/90 dark:border-stone-800/90 flex items-start gap-3">
+                    <KeyRound className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                      <p className="font-semibold text-stone-900 dark:text-white mb-0.5">
                         {tx('Thiết lập mật khẩu mới', 'Set your new password')}
                       </p>
-                      <p className="text-stone-400">
+                      <p className="text-stone-600 dark:text-stone-400">
                         {tx(
                           'Vui lòng nhập mật khẩu mới cho tài khoản của bạn để hoàn tất đặt lại.',
                           'Please enter a new password for your account to complete the reset.'
@@ -1606,12 +1615,12 @@ function LoginContent() {
                   <div>
                     <label
                       htmlFor="owner-reset-new-password"
-                      className="block text-xs font-medium text-stone-300 mb-1.5"
+                      className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                     >
                       {tx('Mật khẩu mới *', 'New password *')}
                     </label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="owner-reset-new-password"
                         data-testid="login-reset-new-password-input"
@@ -1624,7 +1633,7 @@ function LoginContent() {
                         value={resetNewPassword}
                         onChange={(e) => setResetNewPassword(e.target.value)}
                         placeholder={tx('Tối thiểu 8 ký tự', 'At least 8 characters')}
-                        className="w-full pl-10 pr-12 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                        className="w-full pl-10 pr-12 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                       />
                       <button
                         type="button"
@@ -1635,7 +1644,7 @@ function LoginContent() {
                         }
                         aria-pressed={showResetNewPassword}
                         onClick={() => setShowResetNewPassword((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-stone-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-1.5 text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                       >
                         {showResetNewPassword ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -1646,7 +1655,7 @@ function LoginContent() {
                     </div>
                     <p
                       id="reset-password-rules"
-                      className="mt-1.5 text-[11px] text-stone-400 leading-relaxed"
+                      className="mt-1.5 text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed"
                     >
                       {tx(
                         'Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.',
@@ -1658,12 +1667,12 @@ function LoginContent() {
                   <div>
                     <label
                       htmlFor="owner-reset-confirm-password"
-                      className="block text-xs font-medium text-stone-300 mb-1.5"
+                      className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                     >
                       {tx('Xác nhận mật khẩu mới *', 'Confirm new password *')}
                     </label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="owner-reset-confirm-password"
                         data-testid="login-reset-confirm-password-input"
@@ -1675,7 +1684,7 @@ function LoginContent() {
                         value={resetConfirmPassword}
                         onChange={(e) => setResetConfirmPassword(e.target.value)}
                         placeholder={tx('Nhập lại mật khẩu mới', 'Re-enter new password')}
-                        className="w-full pl-10 pr-12 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                        className="w-full pl-10 pr-12 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                       />
                       <button
                         type="button"
@@ -1686,7 +1695,7 @@ function LoginContent() {
                         }
                         aria-pressed={showResetConfirmPassword}
                         onClick={() => setShowResetConfirmPassword((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-stone-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-1.5 text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                       >
                         {showResetConfirmPassword ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -1705,7 +1714,7 @@ function LoginContent() {
                         setResetStep('request_form');
                         setMessage(null);
                       }}
-                      className="text-amber-400 hover:underline font-medium inline-flex items-center gap-1"
+                      className="text-amber-700 dark:text-amber-400 hover:underline font-medium inline-flex min-h-8 items-center gap-1"
                     >
                       {tx('Gửi lại yêu cầu đặt lại mật khẩu', 'Request new reset email')}
                     </button>
@@ -1717,7 +1726,7 @@ function LoginContent() {
                         setResetStep('request_form');
                         setMessage(null);
                       }}
-                      className="text-stone-400 hover:text-white font-medium"
+                      className="inline-flex min-h-8 items-center text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white font-medium"
                     >
                       {tx('← Quay lại Đăng nhập', '← Back to Sign In')}
                     </button>
@@ -1727,7 +1736,7 @@ function LoginContent() {
                     type="submit"
                     data-testid="login-reset-complete-submit-btn"
                     disabled={loading}
-                    className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+                    className="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
                   >
                     <span>
                       {loading
@@ -1739,13 +1748,13 @@ function LoginContent() {
                 </>
               ) : (
                 <>
-                  <div className="p-3.5 rounded-2xl bg-stone-950/90 border border-stone-800/90 flex items-start gap-3">
-                    <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                    <div className="text-xs text-stone-300 leading-relaxed">
-                      <p className="font-semibold text-white mb-0.5">
+                  <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 dark:bg-stone-950/90 dark:border-stone-800/90 flex items-start gap-3">
+                    <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                      <p className="font-semibold text-stone-900 dark:text-white mb-0.5">
                         {tx('Khôi phục tài khoản Chủ quán', 'Shop Owner Account Recovery')}
                       </p>
-                      <p className="text-stone-400">
+                      <p className="text-stone-600 dark:text-stone-400">
                         {tx(
                           'Nhập địa chỉ email tài khoản của bạn. Chúng tôi sẽ gửi liên kết bảo mật để bạn thiết lập lại mật khẩu.',
                           'Enter your account email. We will send a secure link for you to reset your password.'
@@ -1757,12 +1766,12 @@ function LoginContent() {
                   <div>
                     <label
                       htmlFor="owner-reset-email"
-                      className="block text-xs font-medium text-stone-300 mb-1.5"
+                      className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                     >
                       {tx('Email tài khoản *', 'Account email *')}
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Mail className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="owner-reset-email"
                         data-testid="login-reset-email-input"
@@ -1776,7 +1785,7 @@ function LoginContent() {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="chuquan@tenquan.vn"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                       />
                     </div>
                   </div>
@@ -1789,7 +1798,7 @@ function LoginContent() {
                         setMode('login');
                         setMessage(null);
                       }}
-                      className="text-amber-400 hover:underline font-medium"
+                      className="inline-flex min-h-8 items-center text-amber-700 dark:text-amber-400 hover:underline font-medium"
                     >
                       {tx('← Quay lại Đăng nhập', '← Back to Sign In')}
                     </button>
@@ -1799,7 +1808,7 @@ function LoginContent() {
                     type="submit"
                     data-testid="login-reset-submit-btn"
                     disabled={loading || !email.trim()}
-                    className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+                    className="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
                   >
                     <span>
                       {loading
@@ -1812,15 +1821,15 @@ function LoginContent() {
               )
             ) : (
               <>
-                <div className="p-3.5 rounded-2xl bg-stone-950/90 border border-stone-800/90 flex items-start gap-3">
-                  <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                  <div className="text-xs text-stone-300 leading-relaxed">
-                    <p className="font-semibold text-white mb-0.5">
+                <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 dark:bg-stone-950/90 dark:border-stone-800/90 flex items-start gap-3">
+                  <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                    <p className="font-semibold text-stone-900 dark:text-white mb-0.5">
                       {isOwnerRegistration
                         ? tx('Tạo tài khoản mới', 'Create a new account')
                         : tx('Chào mừng bạn', 'Welcome back')}
                     </p>
-                    <p className="text-stone-400">
+                    <p className="text-stone-600 dark:text-stone-400">
                       {isOwnerRegistration
                         ? tx(
                             'Điền họ tên, email và mật khẩu để nhận mã xác thực kích hoạt tài khoản Chủ quán.',
@@ -1838,12 +1847,12 @@ function LoginContent() {
                   <div>
                     <label
                       htmlFor="owner-register-full-name"
-                      className="block text-xs font-medium text-stone-300 mb-1.5"
+                      className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                     >
                       {tx('Họ và tên Chủ quán *', 'Shop Owner full name *')}
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <User className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="owner-register-full-name"
                         data-testid="register-owner-full-name"
@@ -1857,7 +1866,7 @@ function LoginContent() {
                           'VD: Nguyễn Văn An',
                           'e.g. Nguyen Van An'
                         )}
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                       />
                     </div>
                   </div>
@@ -1866,7 +1875,7 @@ function LoginContent() {
                 <div>
                   <label
                     htmlFor="owner-email-hint"
-                    className="block text-xs font-medium text-stone-300 mb-1.5"
+                    className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                   >
                     {isOwnerRegistration
                       ? tx('Email tài khoản *', 'Account email *')
@@ -1875,7 +1884,7 @@ function LoginContent() {
                         : tx('Email tài khoản', 'Account email')}
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Mail className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       id="owner-email-hint"
                       data-testid="login-owner-email-hint"
@@ -1903,7 +1912,7 @@ function LoginContent() {
                         }
                       }}
                       placeholder="chuquan@tenquan.vn"
-                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                 </div>
@@ -1914,14 +1923,14 @@ function LoginContent() {
                   <div>
                     <label
                       htmlFor="owner-password"
-                      className="block text-xs font-medium text-stone-300 mb-1.5"
+                      className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                     >
                       {isOwnerRegistration
                         ? tx('Mật khẩu *', 'Password *')
                         : tx('Mật khẩu', 'Password')}
                     </label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="owner-password"
                         data-testid="login-owner-password"
@@ -1941,7 +1950,7 @@ function LoginContent() {
                         enterKeyHint={isOwnerRegistration ? 'next' : 'done'}
                         value={ownerPassword}
                         onChange={(e) => setOwnerPassword(e.target.value)}
-                        className="w-full pl-10 pr-12 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                        className="w-full pl-10 pr-12 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                       />
                       <button
                         type="button"
@@ -1952,7 +1961,7 @@ function LoginContent() {
                         }
                         aria-pressed={showOwnerPassword}
                         onClick={() => setShowOwnerPassword((visible) => !visible)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-stone-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-1.5 text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                       >
                         {showOwnerPassword ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -1964,7 +1973,7 @@ function LoginContent() {
                     {isOwnerRegistration && (
                       <p
                         id="owner-password-rules"
-                        className="mt-1.5 text-[11px] text-stone-400 leading-relaxed"
+                        className="mt-1.5 text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed"
                       >
                         {tx(
                           'Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.',
@@ -1979,12 +1988,12 @@ function LoginContent() {
                   <div>
                     <label
                       htmlFor="owner-confirm-password"
-                      className="block text-xs font-medium text-stone-300 mb-1.5"
+                      className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
                     >
                       {tx('Xác nhận mật khẩu *', 'Confirm password *')}
                     </label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         id="owner-confirm-password"
                         data-testid="register-owner-confirm-password"
@@ -1995,7 +2004,7 @@ function LoginContent() {
                         enterKeyHint="done"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="w-full pl-10 pr-12 py-3 rounded-xl bg-stone-950 border border-stone-800 text-sm text-white placeholder:text-stone-600 focus:outline-none focus:border-amber-500"
+                        className="w-full pl-10 pr-12 py-3 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 dark:bg-stone-950 dark:border-stone-800 dark:text-white dark:placeholder:text-stone-500 focus:outline-none focus:border-amber-500"
                       />
                       <button
                         type="button"
@@ -2014,7 +2023,7 @@ function LoginContent() {
                         onClick={() =>
                           setShowConfirmPassword((visible) => !visible)
                         }
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-stone-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-1.5 text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                       >
                         {showConfirmPassword ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -2039,7 +2048,7 @@ function LoginContent() {
                           setResetStep('request_form');
                         }
                       }}
-                      className="text-amber-400 hover:underline font-medium inline-flex items-center gap-1"
+                      className="text-amber-700 dark:text-amber-400 hover:underline font-medium inline-flex min-h-8 items-center gap-1"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
                       {tx('Quên mật khẩu?', 'Forgot password?')}
@@ -2055,7 +2064,7 @@ function LoginContent() {
                         setDuplicateEmailDetected(false);
                         setMessage(null);
                       }}
-                      className="text-amber-400 hover:underline font-medium"
+                      className="inline-flex min-h-8 items-center text-amber-700 dark:text-amber-400 hover:underline font-medium"
                     >
                       {tx(
                         'Đã có tài khoản? Đăng nhập',
@@ -2073,7 +2082,7 @@ function LoginContent() {
                         setDuplicateEmailDetected(false);
                         setMessage(null);
                       }}
-                      className="text-amber-400 hover:underline font-medium"
+                      className="inline-flex min-h-8 items-center text-amber-700 dark:text-amber-400 hover:underline font-medium"
                     >
                       {tx(
                         'Chưa có tài khoản? Đăng ký ngay',
@@ -2090,7 +2099,7 @@ function LoginContent() {
                 type="submit"
                 data-testid="login-submit-btn"
                 disabled={loading || !customLoginReady}
-                className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+                className="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
               >
                 <span>
                   {loading
@@ -2132,10 +2141,10 @@ function LoginContent() {
               <>
                 <div className="relative my-6">
                   <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-stone-800" />
+                    <div className="w-full border-t border-stone-200 dark:border-stone-800" />
                   </div>
                   <div className="relative flex justify-center text-xs">
-                    <span className="px-3 bg-stone-900 text-stone-500">
+                    <span className="px-3 bg-white text-stone-600 dark:bg-stone-900 dark:text-stone-400">
                       {tx(
                         'Hoặc trải nghiệm nhanh không cần tạo tài khoản',
                         'Or preview instantly without registration'
@@ -2149,9 +2158,9 @@ function LoginContent() {
                   data-testid="login-demo-btn"
                   onClick={handleDemoLogin}
                   disabled={loading}
-                  className="w-full py-3 rounded-xl bg-stone-950 hover:bg-stone-800/80 border border-stone-800 text-xs font-semibold text-amber-300 transition flex items-center justify-center gap-2"
+                  className="w-full py-3 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-300 text-xs font-semibold text-stone-800 dark:bg-stone-950 dark:hover:bg-stone-800/80 dark:border-stone-800 dark:text-amber-300 transition flex items-center justify-center gap-2"
                 >
-                  <Store className="w-4 h-4 text-amber-400" />
+                  <Store className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   {tx(
                     'Vào xem thử Tài khoản Chủ quán Mẫu (Demo)',
                     'Preview Demo Shop Owner Account'
@@ -2162,8 +2171,8 @@ function LoginContent() {
           )}
 
           {mode === 'staff' && (
-            <div className="mt-5 pt-4 border-t border-stone-800/80 text-center">
-              <p className="text-[11px] text-stone-400">
+            <div className="mt-5 pt-4 border-t border-stone-200 dark:border-stone-800/80 text-center">
+              <p className="text-[11px] text-stone-600 dark:text-stone-400">
                 {tx(
                   'Chưa có tài khoản nhân viên? Liên hệ Chủ quán để được cấp trong mục Cài đặt > Phân quyền nhân sự.',
                   'Need a staff account? Ask your shop owner to create one in Settings > Staff Permissions.'
@@ -2176,7 +2185,7 @@ function LoginContent() {
                   setMode('login');
                   setMessage(null);
                 }}
-                className="mt-2 text-xs text-amber-400 hover:underline font-medium"
+                className="mt-2 inline-flex min-h-8 items-center text-xs text-amber-700 dark:text-amber-400 hover:underline font-medium"
               >
                 {tx('← Quay lại đăng nhập chủ quán', '← Back to owner sign-in')}
               </button>
@@ -2186,7 +2195,7 @@ function LoginContent() {
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 text-center py-6 text-xs text-stone-600">
+      <footer className="relative z-10 text-center py-6 text-xs text-stone-600 dark:text-stone-500">
         {tx(
           '© 2026 Qlaok — Nền tảng Cửa hàng QR đa ngành cho SME Việt Nam',
           '© 2026 Qlaok — Multi-vertical QR Commerce Platform for Vietnam SMEs'
@@ -2200,7 +2209,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-stone-950 text-stone-400 flex items-center justify-center text-sm">
+        <div className="min-h-screen bg-stone-50 text-stone-600 dark:bg-stone-950 dark:text-stone-400 flex items-center justify-center text-sm">
           Loading...
         </div>
       }

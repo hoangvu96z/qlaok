@@ -214,11 +214,11 @@ export function AppLanguageSwitcher({
             aria-label={`${meta.nativeLabel} (${meta.shortLabel})`}
             title={tooltip}
             data-testid={`app-lang-${loc}`}
-            className={`rounded-lg px-2 py-1 leading-none transition-all cursor-pointer ${
+            className={`min-h-9 min-w-9 rounded-lg px-2 py-1 leading-none transition-all cursor-pointer ${
               active
                 ? variant === 'dark'
                   ? 'bg-amber-400 text-slate-950 shadow-2xs'
-                  : 'bg-emerald-600 text-white shadow-2xs'
+                  : 'bg-emerald-700 text-white shadow-2xs'
                 : variant === 'dark'
                   ? 'text-slate-400 hover:text-white'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'

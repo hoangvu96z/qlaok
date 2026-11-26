@@ -54,7 +54,9 @@ export function resolveStaffApiBaseUrl(): string {
     typeof process !== 'undefined'
       ? process.env?.EXPO_PUBLIC_API_URL?.trim()
       : '';
-  return (envUrl || DEFAULT_STAFF_BACKEND_ORIGIN).replace(/\/+$/, '');
+  const configured = (envUrl || DEFAULT_STAFF_BACKEND_ORIGIN).replace(/\/+$/, '');
+  if (!configured) throw new Error('EXPO_PUBLIC_API_URL is required for staff API requests');
+  return configured;
 }
 
 setDefaultStaffApiBaseUrlResolver(resolveStaffApiBaseUrl);

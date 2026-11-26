@@ -2,7 +2,7 @@
 // responses with disposable fixtures. Never forwards /api requests to production.
 import http from 'node:http';
 const user = { id: 'fixture-admin', email: 'hoangvu96z@gmail.com', full_name: 'Admin Fixture', role: 'admin', is_admin: true, plan: 'premium' };
-const kpis = Object.fromEntries(['totalOwners','estimatedMrr','totalSaasRevenue','pendingTransactionsCount','totalShops','publishedShopsCount','hiddenShopsCount','totalCategories','totalItems','totalPosts','totalOrders','newOrdersCount','preparingOrdersCount','completedOrdersCount','cancelledOrdersCount','globalMposGmv','todayMposGmv','totalQrScans','scanDoorCount','scanTableCount','showToStaffCount','wifiCopyCount','itemViewCount'].map(key => [key, 0]));
+const kpis = Object.fromEntries(['totalOwners','estimatedMrr','totalSaasRevenue','pendingTransactionsCount','totalShops','publishedShopsCount','hiddenShopsCount','totalCategories','totalItems','totalPosts','totalOrders','todayOrdersCount','todayPaidOrdersCount','newOrdersCount','preparingOrdersCount','completedOrdersCount','cancelledOrdersCount','globalMposGmv','todayMposGmv','todayPaidMposGmv','totalQrScans','scanDoorCount','scanTableCount','showToStaffCount','wifiCopyCount','itemViewCount'].map(key => [key, 0]));
 Object.assign(kpis, { planBreakdown: { free: 0, basic: 0, premium: 0 }, verticalBreakdown: { fnb: 0, service: 0, retail: 0 }, langBreakdown: [] });
 let failNext = true;
 let adminReads = 0;
