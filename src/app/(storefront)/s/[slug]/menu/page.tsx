@@ -723,6 +723,7 @@ export default function StorefrontMenuPage() {
         const labelVi = raw?.label_vi || raw?.label_i18n?.vi || '';
         return {
           id: raw?.id || `choice-${cIdx}`,
+          ...(raw?.group_id ? { group_id: raw.group_id } : {}),
           label_i18n: raw?.label_i18n || { vi: labelVi },
           extra_price: Number(raw?.extra_price) || 0,
         };

@@ -69,7 +69,10 @@ export function ItemDetailDrawer({
       const defaults: ItemOptionChoice[] = [];
       for (const group of item.options_json || []) {
         if (group.required && group.choices?.length > 0) {
-          defaults.push(group.choices[0]);
+          defaults.push({
+            ...group.choices[0],
+            group_id: group.id,
+          });
         }
       }
       setSelectedChoices(defaults);
@@ -127,22 +130,38 @@ export function ItemDetailDrawer({
     onClose();
   };
 
+  const isChoiceSelectedInGroup = (groupId: string, choiceId: string) =>
+    selectedChoices.some((c) =>
+      c.group_id
+        ? c.group_id === groupId && c.id === choiceId
+        : c.id === choiceId
+    );
+
   const toggleChoice = (groupId: string, choice: ItemOptionChoice, required: boolean) => {
     const group = item.options_json?.find((g) => g.id === groupId);
     if (!group) return;
 
     const groupChoiceIds = new Set(group.choices.map((c) => c.id));
-    const isAlreadySelected = selectedChoices.some((c) => c.id === choice.id);
+    const isAlreadySelected = isChoiceSelectedInGroup(groupId, choice.id);
+    const scopedChoice: ItemOptionChoice = { ...choice, group_id: groupId };
 
     if (required) {
-      // Single-select replacement within group
-      const filtered = selectedChoices.filter((c) => !groupChoiceIds.has(c.id));
-      setSelectedChoices([...filtered, choice]);
+      // Single-select replacement scoped strictly to this group
+      const filtered = selectedChoices.filter((c) =>
+        c.group_id ? c.group_id !== groupId : !groupChoiceIds.has(c.id)
+      );
+      setSelectedChoices([...filtered, scopedChoice]);
     } else {
       if (isAlreadySelected) {
-        setSelectedChoices(selectedChoices.filter((c) => c.id !== choice.id));
+        setSelectedChoices(
+          selectedChoices.filter((c) =>
+            c.group_id
+              ? !(c.group_id === groupId && c.id === choice.id)
+              : c.id !== choice.id
+          )
+        );
       } else {
-        setSelectedChoices([...selectedChoices, choice]);
+        setSelectedChoices([...selectedChoices, scopedChoice]);
       }
     }
   };
@@ -338,8 +357,9 @@ export function ItemDetailDrawer({
 
                         <div className="grid grid-cols-1 gap-2">
                           {group.choices.map((choice) => {
-                            const isSelected = selectedChoices.some(
-                              (c) => c.id === choice.id
+                            const isSelected = isChoiceSelectedInGroup(
+                              group.id,
+                              choice.id
                             );
                             const choiceDesc = choice.desc_i18n
                               ? tField(choice.desc_i18n, locale)

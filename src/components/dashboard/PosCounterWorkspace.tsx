@@ -169,6 +169,7 @@ function hydratePosLinesFromOrder(
         'Tùy chọn';
       return {
         id: rawChoice.id || `ch_${cIdx}_${labelVi}`,
+        ...(rawChoice.group_id ? { group_id: rawChoice.group_id } : {}),
         label_i18n: rawChoice.label_i18n || {
           vi: labelVi,
           en: labelVi,
@@ -602,7 +603,7 @@ export function PosCounterWorkspace({
     customNote: string
   ) => {
     const choiceKey = [...selectedChoices]
-      .map((c) => c.id)
+      .map((c) => `${c.group_id ?? ''}:${c.id}`)
       .sort()
       .join('|');
     const tagKey = [...quickTags].sort().join('|');
@@ -614,7 +615,7 @@ export function PosCounterWorkspace({
         if (l.customUnitPrice !== undefined || l.discountPercent > 0)
           return false;
         const lChoiceKey = [...l.selectedChoices]
-          .map((c) => c.id)
+          .map((c) => `${c.group_id ?? ''}:${c.id}`)
           .sort()
           .join('|');
         const lTagKey = [...l.quickTags].sort().join('|');
@@ -672,7 +673,10 @@ export function PosCounterWorkspace({
       const defaults: ItemOptionChoice[] = [];
       for (const group of item.options_json || []) {
         if (group.required && group.choices?.length > 0) {
-          defaults.push(group.choices[0]);
+          defaults.push({
+            ...group.choices[0],
+            group_id: group.id,
+          });
         }
       }
       setOptionModalState({
@@ -752,24 +756,29 @@ export function PosCounterWorkspace({
     if (!group) return;
 
     const groupChoiceIds = new Set(group.choices.map((c) => c.id));
-    const exists = optionModalState.selectedChoices.some(
-      (c) => c.id === choice.id
+    const exists = optionModalState.selectedChoices.some((c) =>
+      c.group_id ? c.group_id === groupId && c.id === choice.id : c.id === choice.id
     );
+    const scopedChoice: ItemOptionChoice = { ...choice, group_id: groupId };
 
     if (required) {
-      const filtered = optionModalState.selectedChoices.filter(
-        (c) => !groupChoiceIds.has(c.id)
+      const filtered = optionModalState.selectedChoices.filter((c) =>
+        c.group_id ? c.group_id !== groupId : !groupChoiceIds.has(c.id)
       );
       setOptionModalState({
         ...optionModalState,
-        selectedChoices: [...filtered, choice],
+        selectedChoices: [...filtered, scopedChoice],
       });
     } else {
       setOptionModalState({
         ...optionModalState,
         selectedChoices: exists
-          ? optionModalState.selectedChoices.filter((c) => c.id !== choice.id)
-          : [...optionModalState.selectedChoices, choice],
+          ? optionModalState.selectedChoices.filter((c) =>
+              c.group_id
+                ? !(c.group_id === groupId && c.id === choice.id)
+                : c.id !== choice.id
+            )
+          : [...optionModalState.selectedChoices, scopedChoice],
       });
     }
   };
@@ -995,6 +1004,7 @@ export function PosCounterWorkspace({
           extra_price: extraPrice,
           selected_choices: line.selectedChoices.map((c) => ({
             id: c.id,
+            ...(c.group_id ? { group_id: c.group_id } : {}),
             label_vi: c.label_i18n.vi,
             label_i18n: c.label_i18n,
             extra_price: c.extra_price || 0,
@@ -2222,8 +2232,10 @@ export function PosCounterWorkspace({
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {group.choices.map((choice) => {
                           const isSelected =
-                            optionModalState.selectedChoices.some(
-                              (c) => c.id === choice.id
+                            optionModalState.selectedChoices.some((c) =>
+                              c.group_id
+                                ? c.group_id === group.id && c.id === choice.id
+                                : c.id === choice.id
                             );
                           const choiceLabel =
                             locale === 'en' && choice.label_i18n.en
@@ -2231,7 +2243,7 @@ export function PosCounterWorkspace({
                               : choice.label_i18n.vi;
                           return (
                             <button
-                              key={choice.id}
+                              key={`${group.id}:${choice.id}`}
                               type="button"
                               onClick={() =>
                                 toggleModalChoice(

@@ -37,6 +37,7 @@ export type OpeningHours = Record<
 
 export interface ItemOptionChoice {
   id: string;
+  group_id?: string;
   label_vi?: string;
   label_i18n: I18nText;
   desc_i18n?: I18nText;

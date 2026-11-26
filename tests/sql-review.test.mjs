@@ -100,7 +100,7 @@ test('migrations apply and enforce staff/cashier mutation boundaries in isolated
     await db.exec('SET ROLE authenticated');
     await assert.rejects(db.query('SELECT * FROM payment_bank_ref_conflicts'), /permission denied/i);
     await db.exec('RESET ROLE');
-    for (const file of migrations.filter((name) => name.startsWith('004_') || name.startsWith('005_') || name.startsWith('007_') || name.startsWith('017_'))) {
+    for (const file of migrations.filter((name) => name.startsWith('004_') || name.startsWith('005_') || name.startsWith('007_') || name.startsWith('017_') || name.startsWith('20261126000100_'))) {
       await db.exec(fs.readFileSync(path.join('supabase/migrations', file), 'utf8'));
     }
     const owner = '00000000-0000-0000-0000-000000000001';
@@ -3107,4 +3107,97 @@ test('migrations apply and enforce staff/cashier mutation boundaries in isolated
     assert.equal(missingTransferShop.code, 'SHOP_NOT_FOUND');
 
   } finally { await db.close(); }
+});
+
+test('20261126000100_settle_table_bill_optimistic_lock rejects stale expected_total and expected_bill_version (#53)', async () => {
+  const db = new PGlite({ extensions: { uuid_ossp } });
+  try {
+    await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
+      CREATE SCHEMA auth;
+      CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
+      $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
+    await db.exec('CREATE PUBLICATION supabase_realtime');
+    const migrations = fs.readdirSync('supabase/migrations').filter((file) => file.endsWith('.sql')).sort();
+    for (const file of migrations) {
+      await db.exec(fs.readFileSync(path.join('supabase/migrations', file), 'utf8'));
+    }
+
+    // Verify client roles cannot execute the new 10-arg settle_table_bill_atomic
+    const sig10 = 'public.settle_table_bill_atomic(text, text, text, text, text, text, boolean, timestamp with time zone, numeric, integer)';
+    const priv = (
+      await db.query(
+        `SELECT has_function_privilege('anon', $1, 'EXECUTE') AS anon_exec,
+                has_function_privilege('authenticated', $1, 'EXECUTE') AS auth_exec,
+                has_function_privilege('service_role', $1, 'EXECUTE') AS svc_exec`,
+        [sig10]
+      )
+    ).rows[0];
+    assert.deepEqual(priv, { anon_exec: false, auth_exec: false, svc_exec: true });
+
+    await db.exec("SET ROLE service_role;");
+    const owner = '00000000-0000-4000-8000-000000000053';
+    await db.exec(`
+      INSERT INTO profiles (id, email) VALUES ('${owner}', 'bill53@example.test');
+      INSERT INTO shops (id, owner_id, slug, name, is_published) VALUES ('shop-53', '${owner}', 'shop-53', 'Shop 53', true);
+      INSERT INTO shop_tables (id, shop_id, table_code, name, is_active, is_archived) VALUES ('tbl-53', 'shop-53', 'B53', 'Bàn 53', true, false);
+      INSERT INTO orders (id, order_code, shop_id, table_id, table_label, session_id, status, payment_status, subtotal_amount, total_amount, bill_version, items, idempotency_key)
+      VALUES
+        ('ord-53-1', 'ORD-53-1', 'shop-53', 'tbl-53', 'Bàn 53', 'sess-53', 'new', 'unpaid', 65000, 65000, 1, '[]'::jsonb, 'k53-1'),
+        ('ord-53-2', 'ORD-53-2', 'shop-53', 'tbl-53', 'Bàn 53', 'sess-53', 'new', 'unpaid', 65000, 65000, 1, '[]'::jsonb, 'k53-2');
+    `);
+
+    // Cashier read bill v1 (total=65000, version=1) before ord-53-2 arrived (now total=130000, version=2)
+    await assert.rejects(
+      db.query(
+        "SELECT public.settle_table_bill_atomic('shop-53', NULL, 'tbl-53', 'cash', 'pay-stale-1', $1, false, NOW(), 65000, 1)",
+        [owner]
+      ),
+      /CONCURRENT_ORDER_UPDATE/
+    );
+    await assert.rejects(
+      db.query(
+        "SELECT public.settle_table_bill_atomic('shop-53', NULL, 'tbl-53', 'cash', 'pay-stale-2', $1, false, NOW(), 65000, 2)",
+        [owner]
+      ),
+      /PRICE_CHANGED/
+    );
+
+    // Neither order may be marked paid after failed concurrency/total checks
+    const unpaidAfterReject = (
+      await db.query("SELECT id, payment_status FROM orders WHERE shop_id = 'shop-53' ORDER BY id")
+    ).rows;
+    assert.deepEqual(unpaidAfterReject, [
+      { id: 'ord-53-1', payment_status: 'unpaid' },
+      { id: 'ord-53-2', payment_status: 'unpaid' },
+    ]);
+
+    // Settling with matching canonical version=2 and total=130000 succeeds atomically
+    const settled = (
+      await db.query(
+        "SELECT public.settle_table_bill_atomic('shop-53', NULL, 'tbl-53', 'cash', 'pay-ok-53', $1, false, NOW(), 130000, 2) AS result",
+        [owner]
+      )
+    ).rows[0].result;
+    assert.equal(settled.length, 2);
+    assert.equal(settled.every((o) => o.payment_status === 'paid'), true);
+
+    // Idempotent replay with the same batch key returns those exact 2 settled orders even if a 3rd unpaid order arrives later
+    await db.exec(`
+      INSERT INTO orders (id, order_code, shop_id, table_id, table_label, session_id, status, payment_status, subtotal_amount, total_amount, bill_version, items, idempotency_key)
+      VALUES ('ord-53-3', 'ORD-53-3', 'shop-53', 'tbl-53', 'Bàn 53', 'sess-53', 'new', 'unpaid', 25000, 25000, 1, '[]'::jsonb, 'k53-3');
+    `);
+    const replayed = (
+      await db.query(
+        "SELECT public.settle_table_bill_atomic('shop-53', NULL, 'tbl-53', 'cash', 'pay-ok-53', $1, false, NOW(), 130000, 2) AS result",
+        [owner]
+      )
+    ).rows[0].result;
+    assert.equal(replayed.length, 2);
+    assert.equal(
+      (await db.query("SELECT payment_status FROM orders WHERE id = 'ord-53-3'")).rows[0].payment_status,
+      'unpaid'
+    );
+  } finally {
+    await db.close();
+  }
 });

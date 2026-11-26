@@ -668,6 +668,7 @@ export function ShowToStaffModal({
           extra_price: extraPrice,
           selected_choices: entry.selectedChoices.map((c) => ({
             id: c.id,
+            ...(c.group_id ? { group_id: c.group_id } : {}),
             label_vi: c.label_i18n.vi,
             label_i18n: c.label_i18n,
             extra_price: c.extra_price || 0,
@@ -1551,9 +1552,9 @@ export function ShowToStaffModal({
                               {/* Selected Options */}
                               {entry.selectedChoices.length > 0 && (
                                 <div className="mt-2 flex flex-wrap gap-1.5">
-                                  {entry.selectedChoices.map((c) => (
+                                  {entry.selectedChoices.map((c, cIdx) => (
                                     <span
-                                      key={c.id}
+                                      key={`${c.group_id ?? ''}:${c.id}:${cIdx}`}
                                       className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/90 dark:border-emerald-700/60 dark:text-emerald-300"
                                     >
                                       + {tField(c.label_i18n, locale)}

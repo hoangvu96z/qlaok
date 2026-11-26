@@ -561,6 +561,43 @@ export async function POST(req: Request) {
         bodyPaymentIdempotencyKey ||
         req.headers.get('x-idempotency-key')?.trim() ||
         undefined;
+      const rawExpectedTotal = body.expected_total ?? body.expectedTotal;
+      let expectedTotal: number | undefined;
+      if (rawExpectedTotal !== undefined && rawExpectedTotal !== null && rawExpectedTotal !== '') {
+        const parsedExpectedTotal = Number(rawExpectedTotal);
+        if (!Number.isFinite(parsedExpectedTotal) || parsedExpectedTotal < 0) {
+          return NextResponse.json(
+            {
+              error: 'INVALID_EXPECTED_TOTAL: Tổng tiền kỳ vọng không hợp lệ.',
+              code: 'INVALID_EXPECTED_TOTAL',
+            },
+            { status: 400 }
+          );
+        }
+        expectedTotal = parsedExpectedTotal;
+      }
+
+      const rawExpectedBillVersion =
+        body.expected_bill_version ?? body.expectedBillVersion;
+      let expectedBillVersion: number | undefined;
+      if (
+        rawExpectedBillVersion !== undefined &&
+        rawExpectedBillVersion !== null &&
+        rawExpectedBillVersion !== ''
+      ) {
+        const parsedVersion = Number(rawExpectedBillVersion);
+        if (!Number.isInteger(parsedVersion) || parsedVersion < 1) {
+          return NextResponse.json(
+            {
+              error: 'INVALID_EXPECTED_BILL_VERSION: Phiên bản bill kỳ vọng không hợp lệ.',
+              code: 'INVALID_EXPECTED_BILL_VERSION',
+            },
+            { status: 400 }
+          );
+        }
+        expectedBillVersion = parsedVersion;
+      }
+
       const tableBill = await dbSettleTableBill({
         shop_id: shopId,
         table_id: body.table_id ?? body.tableId,
@@ -570,6 +607,8 @@ export async function POST(req: Request) {
         payment_idempotency_key: paymentIdempotencyKey,
         paid_by: auth.user.sub,
         markCompleted: Boolean(body.markCompleted),
+        expected_total: expectedTotal,
+        expected_bill_version: expectedBillVersion,
       });
 
       await recordOrderAuditLog({
@@ -1237,6 +1276,7 @@ export async function POST(req: Request) {
     const status =
       code === 'SHOP_CLOSED' ||
       code === 'PRICE_CHANGED' ||
+      code === 'CONCURRENT_ORDER_UPDATE' ||
       code === 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH' ||
       code === 'IDEMPOTENCY_KEY_SOURCE_MISMATCH'
         ? 409

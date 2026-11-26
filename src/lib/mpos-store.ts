@@ -1037,42 +1037,63 @@ function validateAndPriceOrderLines(
       : [];
 
     let authoritativeExtraPrice = 0;
-    const verifiedChoices = [];
+    const verifiedChoices: OrderLineItem['selected_choices'] = [];
 
     if (dbItem) {
       const optionGroups = Array.isArray(dbItem.options_json)
         ? dbItem.options_json
         : [];
-      const validChoiceMap = new Map<
-        string,
-        {
-          choice: {
-            id: string;
-            label_vi: string;
-            label_i18n: { vi: string };
-            extra_price: number;
-          };
-          groupId: string;
-          required: boolean;
-        }
-      >();
+      type OptionEntry = {
+        choice: {
+          id: string;
+          group_id: string;
+          label_vi: string;
+          label_i18n: { vi: string };
+          extra_price: number;
+        };
+        groupId: string;
+        required: boolean;
+      };
+      const byGroupAndId = new Map<string, OptionEntry>();
+      const byGroupAndLabel = new Map<string, OptionEntry>();
+      const byIdList = new Map<string, OptionEntry[]>();
+      const byLabelList = new Map<string, OptionEntry[]>();
+
+      const pushToListMap = (
+        map: Map<string, OptionEntry[]>,
+        key: string,
+        entry: OptionEntry
+      ) => {
+        const list = map.get(key);
+        if (list) list.push(entry);
+        else map.set(key, [entry]);
+      };
 
       for (const grp of optionGroups) {
+        const grpId = String(grp?.id || '');
+        const grpIdLower = grpId.toLowerCase();
         for (const ch of grp?.choices || []) {
           const chId = String(ch.id || '').trim();
           const labelVi = String(ch.label_vi || ch.label_i18n?.vi || '').trim();
-          const option = {
+          const option: OptionEntry = {
             choice: {
               id: chId || labelVi,
+              group_id: grpId,
               label_vi: labelVi,
               label_i18n: ch.label_i18n || { vi: labelVi },
               extra_price: Math.max(0, Number(ch.extra_price || 0)),
             },
-            groupId: String(grp?.id || ''),
+            groupId: grpId,
             required: Boolean(grp?.required),
           };
-          if (chId) validChoiceMap.set(chId.toLowerCase(), option);
-          if (labelVi) validChoiceMap.set(labelVi.toLowerCase(), option);
+          if (chId) {
+            byGroupAndId.set(`${grpIdLower}\u0000${chId.toLowerCase()}`, option);
+            pushToListMap(byIdList, chId.toLowerCase(), option);
+          }
+          if (labelVi) {
+            byGroupAndLabel.set(`${grpIdLower}\u0000${labelVi.toLowerCase()}`, option);
+            pushToListMap(byLabelList, labelVi.toLowerCase(), option);
+          }
         }
       }
 
@@ -1081,17 +1102,25 @@ function validateAndPriceOrderLines(
       for (const rawChoice of submittedChoices as Array<
         (typeof submittedChoices)[number] | string
       >) {
-        const keyCandidate =
+        const rawGroupId =
+          typeof rawChoice === 'object' && rawChoice !== null
+            ? String(rawChoice.group_id || '')
+                .trim()
+                .toLowerCase()
+            : '';
+        const rawId =
           typeof rawChoice === 'string'
             ? rawChoice.trim().toLowerCase()
-            : String(
-                rawChoice?.id ||
-                  rawChoice?.label_vi ||
-                  rawChoice?.label_i18n?.vi ||
-                  ''
-              )
+            : String(rawChoice?.id || '')
                 .trim()
                 .toLowerCase();
+        const rawLabel =
+          typeof rawChoice === 'object' && rawChoice !== null
+            ? String(rawChoice.label_vi || rawChoice.label_i18n?.vi || '')
+                .trim()
+                .toLowerCase()
+            : '';
+        const keyCandidate = rawId || rawLabel;
 
         if (!keyCandidate) {
           throw new Error(
@@ -1099,7 +1128,50 @@ function validateAndPriceOrderLines(
           );
         }
 
-        const matched = validChoiceMap.get(keyCandidate);
+        let matched: OptionEntry | undefined;
+        if (rawGroupId) {
+          matched =
+            (rawId ? byGroupAndId.get(`${rawGroupId}\u0000${rawId}`) : undefined) ||
+            (rawLabel
+              ? byGroupAndLabel.get(`${rawGroupId}\u0000${rawLabel}`)
+              : undefined);
+        } else {
+          let candidates: OptionEntry[] = [];
+          if (rawId && rawLabel) {
+            const byId = byIdList.get(rawId) || [];
+            const exactLabelMatches = byId.filter(
+              (entry) => entry.choice.label_vi.toLowerCase() === rawLabel
+            );
+            candidates =
+              exactLabelMatches.length > 0 ? exactLabelMatches : byId;
+            if (candidates.length === 0) {
+              candidates = byLabelList.get(rawLabel) || [];
+            }
+          } else if (rawId) {
+            candidates = byIdList.get(rawId) || [];
+            if (candidates.length === 0) {
+              candidates = byLabelList.get(rawId) || [];
+            }
+          } else if (rawLabel) {
+            candidates = byLabelList.get(rawLabel) || [];
+          }
+
+          if (candidates.length > 0) {
+            matched =
+              candidates.find((entry) => {
+                const candidateChoiceKey = `${entry.groupId}\u0000${entry.choice.id.toLowerCase()}`;
+                if (selectedChoiceKeys.has(candidateChoiceKey)) return false;
+                if (
+                  entry.required &&
+                  (selectedCountByGroup.get(entry.groupId) || 0) >= 1
+                ) {
+                  return false;
+                }
+                return true;
+              }) || candidates[0];
+          }
+        }
+
         if (!matched) {
           throw new Error(
             `INVALID_OPTION: Tùy chọn "${keyCandidate}" không tồn tại trong cấu hình món "${dbItem.name_i18n?.vi || line.name_vi}".`
@@ -3673,7 +3745,7 @@ export async function dbGetTableBill(params: {
 
     for (const line of ord.items || []) {
       const choicesKey = (line.selected_choices || [])
-        .map((c) => c.id || c.label_vi)
+        .map((c) => `${c.group_id || ''}:${c.id || c.label_vi}`)
         .sort()
         .join('|');
       const tagsKey = (line.quick_tags || []).slice().sort().join('|');
@@ -3728,17 +3800,43 @@ export async function dbSettleTableBill(params: {
   payment_idempotency_key?: string;
   paid_by?: string;
   markCompleted?: boolean;
+  expected_total?: number;
+  expected_bill_version?: number;
 }): Promise<TableBillSummary> {
   return withOrderInventoryLock(async () => {
     const effectiveTableLookup =
       (params.table_id ?? '').trim() || params.table_label || null;
 
+    if (
+      params.expected_total !== undefined &&
+      (typeof params.expected_total !== 'number' ||
+        !Number.isFinite(params.expected_total) ||
+        params.expected_total < 0)
+    ) {
+      throw new Error('INVALID_EXPECTED_TOTAL: Tổng tiền kỳ vọng không hợp lệ.');
+    }
+
+    if (
+      params.expected_bill_version !== undefined &&
+      (typeof params.expected_bill_version !== 'number' ||
+        !Number.isInteger(params.expected_bill_version) ||
+        params.expected_bill_version < 1)
+    ) {
+      throw new Error('INVALID_EXPECTED_BILL_VERSION: Phiên bản bill kỳ vọng không hợp lệ.');
+    }
+
     if (isOrderDbConfigured()) {
-      const rows = await orderRpc('settle_table_bill_atomic', { p_shop_id: params.shop_id,
-        p_session_id: params.session_id || null, p_table_label: effectiveTableLookup,
-        p_payment_method: params.payment_method, p_paid_by: params.paid_by || null,
+      const rows = await orderRpc('settle_table_bill_atomic', {
+        p_shop_id: params.shop_id,
+        p_session_id: params.session_id || null,
+        p_table_label: effectiveTableLookup,
+        p_payment_method: params.payment_method,
+        p_paid_by: params.paid_by || null,
         p_payment_idempotency_key: params.payment_idempotency_key || `table-${randomUUID()}`,
-        p_mark_completed: Boolean(params.markCompleted), p_now: new Date().toISOString(),
+        p_mark_completed: Boolean(params.markCompleted),
+        p_now: new Date().toISOString(),
+        p_expected_total: params.expected_total ?? null,
+        p_expected_bill_version: params.expected_bill_version ?? null,
       });
       if (!Array.isArray(rows)) throw new Error('DB_COMMIT_FAILED: Phản hồi bill không hợp lệ');
       return summarizeSettledOrders(params.shop_id, rows.map(normalizeOrderRecord));
@@ -3785,6 +3883,33 @@ export async function dbSettleTableBill(params: {
     if (matchingIndices.length === 0) {
       throw new Error(
         'TABLE_BILL_EMPTY: Không tìm thấy đơn hàng chưa thanh toán nào cho bàn này.'
+      );
+    }
+
+    let currentTotalAmount = 0;
+    let currentBillVersion = 0;
+    for (const idx of matchingIndices) {
+      const ord = normalizeOrderRecord(store.orders[idx]);
+      currentTotalAmount += Number(ord.total_amount || 0);
+      currentBillVersion += Number(ord.bill_version || 1);
+    }
+    currentBillVersion = Math.max(1, currentBillVersion);
+
+    if (
+      params.expected_bill_version !== undefined &&
+      currentBillVersion !== params.expected_bill_version
+    ) {
+      throw new Error(
+        `CONCURRENT_ORDER_UPDATE: Hóa đơn bàn đã thay đổi (phiên bản hiện tại ${currentBillVersion}, tổng ${currentTotalAmount}). Vui lòng tải lại bill trước khi thu tiền.`
+      );
+    }
+
+    if (
+      params.expected_total !== undefined &&
+      currentTotalAmount !== params.expected_total
+    ) {
+      throw new Error(
+        `PRICE_CHANGED: Tổng tiền hóa đơn bàn đã thay đổi từ ${params.expected_total} sang ${currentTotalAmount}. Vui lòng tải lại bill trước khi thu tiền.`
       );
     }
 
