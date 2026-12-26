@@ -52,14 +52,14 @@ jobs:
             echo "📥 Pulling latest changes from GitHub..."
             git fetch origin main
             git reset --hard ${{ github.sha }}
-            echo "🛡️ Installing and verifying the PostgreSQL backup timer..."
-            sudo -n /usr/bin/node /var/www/qlaok.vunph.click/scripts/install-self-hosted-postgres-backup.mjs
-            echo "🗃️ Applying pending self-hosted PostgreSQL migrations..."
-            node scripts/migrate-self-hosted.mjs
-            echo "📦 Installing dependencies..."
+            echo "Installing dependencies..."
             npm ci --no-audit --no-fund
-            echo "🔨 Building Next.js production app..."
+            echo "Building Next.js production app (before touching the database)..."
             npm run build
+            echo "Installing the PostgreSQL backup timer and taking a pre-migration backup..."
+            sudo -n /usr/bin/node /var/www/qlaok.vunph.click/scripts/install-self-hosted-postgres-backup.mjs --backup-now
+            echo "Applying pending self-hosted PostgreSQL migrations..."
+            node scripts/migrate-self-hosted.mjs
             echo "🔄 Restarting PM2 process (qlaok)..."
             pm2 delete qlaok 2>/dev/null || true
             env -i HOME="$HOME" PATH="$PATH" PM2_HOME="${PM2_HOME:-$HOME/.pm2}" NODE_ENV=production pm2 start npm --name "qlaok" -- run start -- --port 3005
