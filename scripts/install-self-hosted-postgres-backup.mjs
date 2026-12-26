@@ -331,6 +331,7 @@ export function installSelfHostedPostgresBackup({
   fsImpl = fs,
   spawnImpl = spawnSync,
   isRoot = typeof process.getuid === 'function' && process.getuid() === 0,
+  backupNow = false,
 } = {}) {
   if (!isRoot) throw new Error('Backup timer installer must run as root.');
   if (!path.isAbsolute(backupDir)) throw new Error('Backup destination must be absolute.');
@@ -369,15 +370,23 @@ export function installSelfHostedPostgresBackup({
     fsImpl,
     spawnImpl
   );
-  if (!initialBackupAlreadyVerified) {
+  // `backupNow` forces a fresh verified backup on every deploy so a migration
+  // always has a restore point taken immediately before it runs.
+  if (!initialBackupAlreadyVerified || backupNow) {
     try {
       runCommand('systemctl', ['start', SERVICE_NAME], spawnImpl, {
         timeout: 36 * 60 * 1000,
       });
     } catch {
-      throw new Error('Initial PostgreSQL backup failed; deployment must stop before migrations.');
+      throw new Error(
+        initialBackupAlreadyVerified
+          ? 'Pre-migration PostgreSQL backup failed; deployment must stop before migrations.'
+          : 'Initial PostgreSQL backup failed; deployment must stop before migrations.'
+      );
     }
-    markInitialBackupVerified(markerPath, fsImpl, spawnImpl);
+    if (!initialBackupAlreadyVerified) {
+      markInitialBackupVerified(markerPath, fsImpl, spawnImpl);
+    }
   }
 
   const timerEnabled = checkCommand(
@@ -409,11 +418,19 @@ export function installSelfHostedPostgresBackup({
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const result = installSelfHostedPostgresBackup();
+    const args = process.argv.slice(2);
+    const unknownArgs = args.filter((arg) => arg !== '--backup-now');
+    if (unknownArgs.length > 0) {
+      throw new Error('Unknown option. Only --backup-now is supported.');
+    }
+    const backupNow = args.includes('--backup-now');
+    const result = installSelfHostedPostgresBackup({ backupNow });
     console.info(
       result.initialBackupCreated
         ? 'PostgreSQL backup timer installed; initial backup verified.'
-        : 'PostgreSQL backup timer installed; prior initial backup is verified.'
+        : backupNow
+          ? 'PostgreSQL backup timer installed; pre-migration backup verified.'
+          : 'PostgreSQL backup timer installed; prior initial backup is verified.'
     );
   } catch (error) {
     console.error(

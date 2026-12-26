@@ -4,7 +4,7 @@ Cập nhật theo workspace ngày **24/10/2026**. Nền tảng menu/trang cửa 
 
 ## Bắt đầu cho coding agent
 
-**Bắt buộc dùng CodeGraph trước khi tìm/đọc/sửa code.** Codex đọc [AGENTS.md](AGENTS.md); AGY/Antigravity đọc [.agents/rules/codegraph.md](.agents/rules/codegraph.md) và [GEMINI.md](GEMINI.md). Rule AGY dùng `trigger: always_on` và nhúng đầy đủ chính sách mỗi lượt. Cấu hình agent: [AGENT_RULES.md](docs/AGENT_RULES.md). Quy trình CodeGraph: [CODEGRAPH_WORKFLOW.md](docs/CODEGRAPH_WORKFLOW.md). Codex có cấu hình GitHub MCP theo project để kiểm tra Actions mà không mở trang web; MCP CLI cần `GITHUB_PAT_TOKEN` trong môi trường user, không lưu token trong repo: [GitHub Actions workflow](docs/GITHUB_ACTIONS_WORKFLOW.md). Supabase MCP được cấu hình theo project cho Codex và AGY, giới hạn đúng project ở chế độ chỉ đọc; xem [hướng dẫn Supabase MCP](docs/SUPABASE_MCP.md).
+**Bắt buộc dùng CodeGraph trước khi tìm/đọc/sửa code.** Codex đọc [AGENTS.md](AGENTS.md); AGY/Antigravity đọc [.agents/rules/codegraph.md](.agents/rules/codegraph.md) và [GEMINI.md](GEMINI.md). Rule AGY dùng `trigger: always_on` và nhúng đầy đủ chính sách mỗi lượt. Cấu hình agent: [AGENT_RULES.md](docs/AGENT_RULES.md). Quy trình CodeGraph: [CODEGRAPH_WORKFLOW.md](docs/CODEGRAPH_WORKFLOW.md). Codex có cấu hình GitHub MCP theo project để kiểm tra Actions mà không mở trang web; MCP CLI cần `GITHUB_PAT_TOKEN` trong môi trường user, không lưu token trong repo: [GitHub Actions workflow](docs/GITHUB_ACTIONS_WORKFLOW.md).
 
 Codex khởi chạy task code bằng Antigravity qua **AGY event runner** để nhận trạng thái tool/test/file theo JSON stream trong lúc chạy, không cần gọi lệnh status lặp lại. Hướng dẫn, ví dụ chọn model và vị trí log nằm ở [docs/AGY_RUNNER.md](docs/AGY_RUNNER.md); log local trong `.agy-runs/` được Git bỏ qua.
 
@@ -59,7 +59,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Web tại `http://localhost:3000`. Đây không phải app offline hoàn chỉnh: dữ liệu chính cần Supabase đã có schema. Khi bảng shop trống, một số đường đọc (gồm `/api/health`) có thể kích hoạt seed; health không phải probe thuần read-only. HTTP 200 hoặc `status: ok` chưa đủ: xem `environment.supabaseTablesReady` và `supabaseMessage`.
+Web tại `http://localhost:3000`. Đây không phải app offline hoàn chỉnh: dữ liệu chính cần PostgreSQL (qua PostgREST) đã áp dụng đủ migration. Khi bảng shop trống, một số đường đọc (gồm `/api/health`) có thể kích hoạt seed; health không phải probe thuần read-only. HTTP 200 hoặc `status: ok` chưa đủ: xem `environment.postgresTablesReady` và `postgresMessage` trong phản hồi `/api/health` của Super Admin.
 
 ```bash
 npm ci --prefix mobile
@@ -196,7 +196,7 @@ Demo seed: `/s/pho-hoi-an`, `/s/linh-spa-nail`, `/s/dac-san-mien-trung`; thêm `
 
 ## Triển khai và giới hạn
 
-Push `main` kích hoạt `.github/workflows/deploy.yml`: verify web/mobile + SQL + build → phát hiện thay đổi trong `supabase/migrations/` → chỉ áp dụng migration khi có SQL migration thay đổi → SSH deploy đúng SHA → kiểm tra subscription orders. Chạy thủ công qua `workflow_dispatch` vẫn áp dụng migration. Workflow dùng PM2 và runtime env; đọc workflow trước khi sửa cổng hay deploy. Không push chỉ để cập nhật tài liệu nếu chưa có yêu cầu triển khai.
+Push `main` kích hoạt `.github/workflows/deploy.yml`: verify web/mobile + SQL + build → SSH deploy đúng SHA → `npm ci` và `npm run build` → backup PostgreSQL ngay trước migration (`install-self-hosted-postgres-backup.mjs --backup-now`, lỗi thì dừng deploy) → `migrate-self-hosted.mjs` (luôn chạy, runner tự bỏ qua migration đã áp dụng) → khởi động lại PM2 → kiểm tra subscription orders. `workflow_dispatch` chạy cùng các bước. Workflow dùng PM2 và runtime env; đọc workflow trước khi sửa cổng hay deploy. Không push chỉ để cập nhật tài liệu nếu chưa có yêu cầu triển khai.
 
 Máy in thật, thiết bị iOS/Android, giao dịch ngân hàng và trạng thái production cần kiểm chứng riêng. Web print ghi nhận yêu cầu in, không xác nhận đã ra giấy. Webhook nâng gói SaaS khác đối soát tiền khách trả cho merchant. Tổng hợp doanh thu/số lượng đơn của `GET /api/orders`, `dbGetShopAnalyticsSummary` và tab Tổng quan Mobile được tính phía server qua RPC `get_shop_order_stats_summary` (kèm fallback phân trang `.range()`) để không bị giới hạn 1000 dòng mặc định của PostgREST, trong khi danh sách `orders` chung trả về được giới hạn 1000 đơn gần nhất (riêng màn hình bếp KDS dùng `GET /api/orders?shopId=...&view=kds` lọc `new/preparing` tại DB và phân trang `.range()` để không làm khuất đơn đang chờ cũ sau 1000 đơn đã hoàn tất/hủy); audit/payment ledger cho chốt ca chưa hoàn chỉnh.
 

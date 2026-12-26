@@ -472,6 +472,51 @@ test('failed initial backup leaves no verified marker, and deploy runs installer
   assert.ok(installerCall >= 0 && migrationsCall > installerCall);
 });
 
+test('backupNow takes a fresh backup on repeat installs without rewriting the marker, and failure stops the deploy', () => {
+  withFixture(({ paths }) => {
+    const first = createCommandRunner();
+    const firstResult = install(paths, first.spawnImpl);
+    assert.equal(firstResult.initialBackupCreated, true);
+
+    const startCalls = (runner) =>
+      runner.calls.filter(
+        (call) => call.command === 'systemctl' && call.args[0] === 'start'
+      );
+    assert.equal(startCalls(first).length, 1);
+
+    const plain = createCommandRunner({ timerEnabled: true, timerActive: true });
+    const plainResult = install(paths, plain.spawnImpl);
+    assert.equal(startCalls(plain).length, 0);
+    assert.equal(plainResult.initialBackupCreated, false);
+
+    const forced = createCommandRunner({ timerEnabled: true, timerActive: true });
+    const forcedResult = installSelfHostedPostgresBackup({
+      ...paths,
+      spawnImpl: forced.spawnImpl,
+      isRoot: true,
+      backupNow: true,
+    });
+    assert.equal(startCalls(forced).length, 1);
+    assert.equal(forcedResult.initialBackupCreated, false);
+
+    const failing = createCommandRunner({
+      failInitialBackup: true,
+      timerEnabled: true,
+      timerActive: true,
+    });
+    assert.throws(
+      () =>
+        installSelfHostedPostgresBackup({
+          ...paths,
+          spawnImpl: failing.spawnImpl,
+          isRoot: true,
+          backupNow: true,
+        }),
+      /Pre-migration PostgreSQL backup failed; deployment must stop before migrations/
+    );
+  });
+});
+
 test('installer rejects duplicate and invalid database names and non-root execution', () => {
   for (const envContent of [
     'QLAOK_DB_NAME=qlaok\nQLAOK_DB_NAME=other\n',
