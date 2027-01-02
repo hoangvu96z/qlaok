@@ -385,3 +385,28 @@ test('Task #53: POST /api/orders settle_table_bill rejects stale expected_total 
     resetMposStoreForTests();
   }
 });
+
+test('newly required option prevents stale cart quote until the customer chooses it', async () => {
+  const shopId = 'shop-required-option-qa';
+  const item = createDuplicateChoiceIdMilkTeaItem(shopId);
+  const baseLine = {
+    item_id: item.id,
+    name_vi: item.name_i18n.vi,
+    quantity: 1,
+    unit_price: item.price,
+    extra_price: 0,
+    selected_choices: [
+      { id: 'it', group_id: 'sugar', label_i18n: { vi: 'Ít đường (30%)' }, extra_price: 0 },
+    ],
+  };
+  const quote = (line: typeof baseLine) => quoteOrderPricing({
+    shop_id: shopId, itemMapOverride: new Map([[item.id, item]]), themeConfigOverride: null, items: [line],
+  });
+  await assert.rejects(quote(baseLine), /REQUIRED_OPTION/);
+  const updated = await quote({ ...baseLine, selected_choices: [
+    ...baseLine.selected_choices,
+    { id: 'it', group_id: 'ice', label_i18n: { vi: 'Ít đá (30%)' }, extra_price: 0 },
+  ] });
+  assert.equal(updated.total_amount, 36000);
+  assert.equal(updated.items[0].selected_choices.length, 2);
+});

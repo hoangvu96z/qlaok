@@ -53,6 +53,36 @@ export function isFlashSaleActiveNow(
   return true;
 }
 
+/** Seconds until the current Vietnam-time sale window closes, or null if unbounded/inactive. */
+export function getFlashSaleRemainingSeconds(
+  flashSale?: FlashSaleConfig | null,
+  now: Date = new Date()
+): number | null {
+  if (!flashSale || !isFlashSaleActiveNow(flashSale, now)) return null;
+  const { dateKey, timeHm } = getVietnamDateAndTime(now);
+  const midnight = (date: string) => Date.parse(`${date}T00:00:00Z`) - VN_OFFSET_MS;
+  const dayMs = 86400000;
+  let deadline = Number.POSITIVE_INFINITY;
+  const endDate = flashSale.endDate?.trim();
+  if (endDate) deadline = midnight(endDate) + dayMs;
+
+  const start = flashSale.startTime?.trim();
+  const end = flashSale.endTime?.trim();
+  if (start && end && /^([01]\d|2[0-3]):[0-5]\d$/.test(start) && /^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
+    const [startHours, startMinutes] = start.split(':').map(Number);
+    const [endHours, endMinutes] = end.split(':').map(Number);
+    const startMinute = startHours * 60 + startMinutes;
+    const endMinute = endHours * 60 + endMinutes;
+    // Inclusive end minutes mean adjacent windows cover the entire day.
+    if ((endMinute + 1) % 1440 !== startMinute) {
+      let windowEnd = midnight(dateKey) + (endMinute + 1) * 60000;
+      if (start > end && timeHm >= start) windowEnd += dayMs;
+      deadline = Math.min(deadline, windowEnd);
+    }
+  }
+  return Number.isFinite(deadline) ? Math.max(0, Math.ceil((deadline - now.getTime()) / 1000)) : null;
+}
+
 export function isPromoBannerActiveNow(
   promoBanner?: PromoBannerConfig | null,
   now: Date = new Date()

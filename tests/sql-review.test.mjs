@@ -1141,6 +1141,11 @@ test('migrations apply and enforce staff/cashier mutation boundaries in isolated
 
     // A routine profile edit after checkout must not look like a plan grant.
     await db.exec('RESET ROLE');
+    // Make the earlier plan change unambiguously older than checkout, even on
+    // clocks whose resolution makes consecutive statements share a timestamp.
+    await db.query(
+      `UPDATE profiles SET plan_updated_at = clock_timestamp() - INTERVAL '1 minute' WHERE id = '${saasUser}'`
+    );
     await db.query(`
       INSERT INTO payment_transactions (id, user_id, order_code, target_plan, amount, status)
       VALUES ('tx-atomic-profile-edit', '${saasUser}', 'QLAOKP_PROFILE_EDIT', 'basic', 39000, 'pending')

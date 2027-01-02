@@ -17,6 +17,7 @@ import {
   requireAuthenticatedUser,
   requireShopOwnerOrAdmin,
   requireShopPermission,
+  staffSessionUnavailableResponse,
   verifyRequestUser,
 } from '@/lib/server-auth';
 import {
@@ -226,6 +227,7 @@ export async function GET(req: Request) {
         shopId: boundShopId,
         sessionVersion: auth.user.sv,
       });
+      if (staffCheck.failureReason === 'unavailable') return staffSessionUnavailableResponse();
       if (!staffCheck.active || !staffCheck.membership) {
         return NextResponse.json(
           {
@@ -296,6 +298,7 @@ export async function GET(req: Request) {
         shopId: boundShopId,
         sessionVersion: auth.user.sv,
       });
+      if (staffCheck.failureReason === 'unavailable') return staffSessionUnavailableResponse();
       if (!staffCheck.active || !staffCheck.membership) {
         return NextResponse.json(
           {

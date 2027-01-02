@@ -31,7 +31,7 @@ export interface ResolveStorefrontRouteAccessDeps {
     userId: string;
     shopId: string;
     sessionVersion?: number;
-  }) => Promise<{ active: boolean; membership: ShopMembership | null }>;
+  }) => Promise<{ active: boolean; membership: ShopMembership | null; failureReason?: 'revoked' | 'unavailable' }>;
   getShopMembershipForUser?: (
     shopId: string,
     userId: string
@@ -103,6 +103,7 @@ export async function resolveStorefrontRouteAccess(
         shopId: shop.id,
         sessionVersion: sessionUser.sv,
       });
+      if (staffCheck.failureReason === 'unavailable') return { status: 'unavailable' };
       return staffCheck.active && staffCheck.membership
         ? { status: 'found', shop }
         : { status: 'not_found' };

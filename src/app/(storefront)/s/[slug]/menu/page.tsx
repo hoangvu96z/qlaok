@@ -60,6 +60,8 @@ import {
   type StorefrontMenuCoordinator,
 } from '@/lib/storefront-navigation-state';
 import { isLightColor } from '@/lib/theme-contrast';
+import { isFlashSaleActiveNow } from '@/lib/order-pricing';
+import { refreshCartCatalog } from '@/lib/storefront-cart-refresh';
 import { LanguageSwitcher } from '@/components/storefront/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { VerticalRenderer } from '@/components/storefront/VerticalRenderer';
@@ -577,11 +579,28 @@ export default function StorefrontMenuPage() {
     coordinator.closePromoPopup();
   }, [coordinator]);
 
+  // Reprice an open menu/cart as the sale crosses a schedule boundary.
+  const [flashSaleClock, setFlashSaleClock] = useState(() => Date.now());
+  useEffect(() => {
+    const sale = shop?.theme_config?.flashSale;
+    let wasActive = isFlashSaleActiveNow(sale);
+    setFlashSaleClock(Date.now());
+    if (!sale?.enabled) return;
+    const timer = setInterval(() => {
+      const active = isFlashSaleActiveNow(sale);
+      if (active !== wasActive) {
+        wasActive = active;
+        setFlashSaleClock(Date.now());
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [shop?.theme_config?.flashSale]);
+
   // Compute effective items with Flash Sale / Selected Item Discounts applied
   const effectiveItems: CatalogItem[] = useMemo(() => {
     if (!shop) return items;
     return items.map((rawItem) => {
-      const eff = getItemEffectivePrice(rawItem, shop);
+      const eff = getItemEffectivePrice(rawItem, shop, new Date(flashSaleClock));
       if (eff.finalPrice !== rawItem.price) {
         return {
           ...rawItem,
@@ -591,24 +610,12 @@ export default function StorefrontMenuPage() {
       }
       return rawItem;
     });
-  }, [items, shop]);
+  }, [items, shop, flashSaleClock]);
 
   // Keep cart item prices/snapshots synced with latest effective catalog without resetting cart
   useEffect(() => {
     if (effectiveItems.length === 0) return;
-    setCart((prev) => {
-      if (prev.length === 0) return prev;
-      let changed = false;
-      const next = prev.map((entry) => {
-        const latest = effectiveItems.find((i) => i.id === entry.item.id);
-        if (latest && latest !== entry.item) {
-          changed = true;
-          return { ...entry, item: latest };
-        }
-        return entry;
-      });
-      return changed ? next : prev;
-    });
+    setCart((prev) => refreshCartCatalog(prev, effectiveItems));
   }, [effectiveItems]);
 
   const handleOpenItem = (item: CatalogItem) => {
@@ -1538,6 +1545,7 @@ export default function StorefrontMenuPage() {
         tablesLoadError={localizedTablesLoadError}
         onSelectTable={handleSelectTableChoice}
         onRetryLoadTables={refreshCatalog}
+        onPriceChanged={refreshCatalog}
         initialTableLabel={
           tableState.selectedTable?.name ||
           (tableState.isTakeawaySelected ? 'Mang về' : '')

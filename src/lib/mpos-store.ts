@@ -23,6 +23,7 @@ import type {
   TicketPrintType,
 } from '@/types/qlaok';
 import { getSupabaseDbClient } from './db';
+import { hasBusinessStateChanged } from './audit-replay';
 import { checkShopOpenStatus, DEFAULT_SHOP_TIMEZONE } from './i18n-helper';
 import {
   calculateLineManualDiscountAmount,
@@ -894,6 +895,14 @@ function isOrderCodeUniqueViolation(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error || '');
   return (
     /order_code/i.test(message) &&
+    /(23505|duplicate key|unique constraint)/i.test(message)
+  );
+}
+
+function isGuestOrderIdempotencyUniqueViolation(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error || '');
+  return (
+    /idx_orders_shop_idempotency/i.test(message) &&
     /(23505|duplicate key|unique constraint)/i.test(message)
   );
 }
@@ -2414,10 +2423,32 @@ export async function dbGetOrderByShopIdempotencyKey(
   return { order: null, payloadMismatch: false };
 }
 
-/**
- * Loads all orders for a shop for SePay payment reconciliation.
- * In DB mode, paginates with `.range()` so orders beyond 1000 rows are never missed.
- */
+/** Read report history in one database statement so concurrent writes cannot
+ * shift page boundaries or combine different snapshots. */
+export async function dbGetShopOrdersForReportSnapshot(
+  shopId: string,
+  clientOverride?: SupabaseClient
+): Promise<ShopOrder[]> {
+  const cleanShopId = (shopId ?? '').trim();
+  if (!cleanShopId) return [];
+  if (clientOverride !== undefined || isOrderDbConfigured()) {
+    const sb = clientOverride ?? getActiveDbClient();
+    const { data, error } = await sb.rpc('report_orders_snapshot', {
+      p_shop_id: cleanShopId,
+    });
+    if (error || !Array.isArray(data)) {
+      throw new Error(error?.message || 'REPORT_ORDER_SNAPSHOT_READ_FAILED');
+    }
+    const orders = data.map((row) => normalizeOrderRecord(row as Partial<ShopOrder>));
+    if (orders.some((order) => order.shop_id !== cleanShopId || !order.id)) {
+      throw new Error('REPORT_ORDER_SNAPSHOT_INVALID');
+    }
+    return orders;
+  }
+  return (await loadMergedOrders(cleanShopId)).filter((order) => order.shop_id === cleanShopId);
+}
+
+/** Loads shop orders for reconciliation, paging through the database history. */
 export async function dbGetShopOrdersForReconciliation(
   shopId: string,
   clientOverride?: SupabaseClient
@@ -2440,7 +2471,8 @@ export async function dbGetShopOrdersForReconciliation(
         .from('orders')
         .select('*')
         .eq('shop_id', cleanShopId)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false });
 
       const rangeFn = (
         query as unknown as {
@@ -2977,6 +3009,25 @@ export async function dbCreateOrder(params: {
               'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH: Khóa idempotency_key này đã gắn với một yêu cầu đơn hàng khác. Không thể gửi lại với nội dung hoặc số tiền thay đổi.'
             );
           }
+          if (
+            expectedOrderSource === 'qr_table' &&
+            !idempotencyLookupPrefix &&
+            cleanIdempKey &&
+            isGuestOrderIdempotencyUniqueViolation(error)
+          ) {
+            const concurrentLookup = await dbGetOrderByShopIdempotencyKey(
+              params.shop_id,
+              cleanIdempKey
+            );
+            if (concurrentLookup.payloadMismatch) {
+              throw new Error(
+                'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH: Khóa idempotency_key này đã gắn với một yêu cầu đơn hàng khác. Không thể gửi lại với nội dung hoặc số tiền thay đổi.'
+              );
+            }
+            if (concurrentLookup.order) {
+              return assertReplaySource(concurrentLookup.order);
+            }
+          }
           if (!isOrderCodeUniqueViolation(error) || attempt === 4) throw error;
           // The transaction rolls inventory back with the failed insert. Pick a
           // wider candidate and retry the complete atomic RPC.
@@ -3041,34 +3092,44 @@ export function wasOrderNewlyCreated(
   return newlyCreatedOrders.has(order);
 }
 
-export async function dbUpdateOrderStatus(
+export interface OrderStatusUpdatePatch {
+  status?: OrderStatus;
+  workflow_step_id?: string | null;
+  payment_method?: PaymentMethod;
+  payment_status?: OrderPaymentStatus;
+  payment_idempotency_key?: string;
+  paid_by?: string;
+  refund_reason?: string;
+  refunded_by?: string;
+  cancelled_reason?: string;
+  restock_items?: boolean;
+  table_id?: string | null;
+  table_code?: string | null;
+  table_label?: string;
+  table_qr_sig?: string | null;
+  require_table_qr_sig?: boolean;
+  customer_note?: string;
+  items?: OrderLineItem[];
+  discount_amount?: number;
+  apply_shop_promotions?: boolean;
+  canApplyDiscount?: boolean;
+  require_new_unpaid?: boolean;
+  expected_total?: number;
+  expected_bill_version?: number;
+}
+
+export interface OrderStatusUpdateOutcome {
+  order: ShopOrder;
+  previousOrder: ShopOrder;
+  changed: boolean;
+  becamePaid: boolean;
+  becameRefunded: boolean;
+}
+
+export async function dbUpdateOrderStatusWithOutcome(
   orderId: string,
-  patch: {
-    status?: OrderStatus;
-    workflow_step_id?: string | null;
-    payment_method?: PaymentMethod;
-    payment_status?: OrderPaymentStatus;
-    payment_idempotency_key?: string;
-    paid_by?: string;
-    refund_reason?: string;
-    refunded_by?: string;
-    cancelled_reason?: string;
-    restock_items?: boolean;
-    table_id?: string | null;
-    table_code?: string | null;
-    table_label?: string;
-    table_qr_sig?: string | null;
-    require_table_qr_sig?: boolean;
-    customer_note?: string;
-    items?: OrderLineItem[];
-    discount_amount?: number;
-    apply_shop_promotions?: boolean;
-    canApplyDiscount?: boolean;
-    require_new_unpaid?: boolean;
-    expected_total?: number;
-    expected_bill_version?: number;
-  }
-): Promise<ShopOrder> {
+  patch: OrderStatusUpdatePatch
+): Promise<OrderStatusUpdateOutcome> {
   return withOrderInventoryLock(async () => {
     const loadedOrders = isOrderDbConfigured()
       ? [await dbGetOrderById(orderId)].filter((order): order is ShopOrder => Boolean(order))
@@ -3177,7 +3238,13 @@ export async function dbUpdateOrderStatus(
       patch.table_label === undefined &&
       patch.customer_note === undefined
     ) {
-      return existing;
+      return {
+        order: existing,
+        previousOrder: existing,
+        changed: false,
+        becamePaid: false,
+        becameRefunded: false,
+      };
     }
 
     let nextTableId: string | null = existing.table_id ?? null;
@@ -3614,8 +3681,19 @@ export async function dbUpdateOrderStatus(
     };
 
     if (nextStatus === 'cancelled' && existing.status !== 'cancelled') updated.waste_recorded = patch.restock_items === false;
+    const inventoryDeltas = orderInventoryDelta(existing, updated);
+    const hasStateChange = hasBusinessStateChanged(existing, updated);
+    if (!hasStateChange && inventoryDeltas.length === 0) {
+      return {
+        order: existing,
+        previousOrder: existing,
+        changed: false,
+        becamePaid: false,
+        becameRefunded: false,
+      };
+    }
+
     if (isOrderDbConfigured()) {
-      const inventoryDeltas = orderInventoryDelta(existing, updated);
       const deltasForCommit =
         existing.status !== 'cancelled' && nextStatus === 'cancelled'
           ? inventoryDeltas.filter(
@@ -3629,7 +3707,14 @@ export async function dbUpdateOrderStatus(
           require_new_unpaid: Boolean(patch.require_new_unpaid) },
       });
       if (pendingInventory) store.inventory = pendingInventory;
-      return normalizeOrderRecord(committed as ShopOrder);
+      const committedOrder = normalizeOrderRecord(committed as ShopOrder);
+      return {
+        order: committedOrder,
+        previousOrder: existing,
+        changed: hasBusinessStateChanged(existing, committedOrder),
+        becamePaid,
+        becameRefunded,
+      };
     }
 
     if (pendingInventory) store.inventory = pendingInventory;
@@ -3657,8 +3742,22 @@ export async function dbUpdateOrderStatus(
       // ignore if offline or 002 migration not yet run
     }
 
-    return updated;
+    return {
+      order: updated,
+      previousOrder: existing,
+      changed: hasStateChange,
+      becamePaid,
+      becameRefunded,
+    };
   });
+}
+
+export async function dbUpdateOrderStatus(
+  orderId: string,
+  patch: OrderStatusUpdatePatch
+): Promise<ShopOrder> {
+  const result = await dbUpdateOrderStatusWithOutcome(orderId, patch);
+  return result.order;
 }
 
 async function resolveTargetManagedTableId(
@@ -3714,10 +3813,10 @@ export async function dbGetTableBill(params: {
   const matchingOrders = shopOrders
     .filter((o) => {
       if (o.status === 'cancelled') return false;
+      if (o.payment_status !== 'unpaid') return false;
       if (targetSession) {
         return o.session_id === targetSession;
       }
-      if (o.payment_status !== 'unpaid') return false;
       if (resolvedTableId) {
         return o.table_id === resolvedTableId;
       }
@@ -3842,9 +3941,16 @@ export async function dbSettleTableBill(params: {
       return summarizeSettledOrders(params.shop_id, rows.map(normalizeOrderRecord));
     }
 
+    const targetSession = params.session_id?.trim();
+    const targetTableLookup = effectiveTableLookup?.trim();
+    if (!targetSession && !targetTableLookup) {
+      throw new Error(
+        'TABLE_BILL_EMPTY: Vui lòng cung cấp session_id hoặc table_label để tất toán bàn.'
+      );
+    }
+
     await loadMergedOrders(params.shop_id);
     const store = readStore();
-    const targetSession = params.session_id?.trim();
     const targetTable = params.table_label?.trim().toLowerCase();
     const resolvedTableId = !targetSession
       ? await resolveTargetManagedTableId(
@@ -3856,8 +3962,38 @@ export async function dbSettleTableBill(params: {
 
     const replayKey = params.payment_idempotency_key?.trim();
     if (replayKey) {
-      const replay = store.orders.filter((order) => order.shop_id === params.shop_id && order.payment_idempotency_key?.startsWith(`${replayKey}:`));
-      if (replay.length) return summarizeSettledOrders(params.shop_id, replay);
+      const replay = store.orders.filter(
+        (order) =>
+          order.shop_id === params.shop_id &&
+          (order.payment_idempotency_key === replayKey ||
+            order.payment_idempotency_key?.startsWith(`${replayKey}:`))
+      );
+      if (replay.length) {
+        if (
+          targetSession &&
+          replay.some((order) => (order.session_id ?? '') !== targetSession)
+        ) {
+          throw new Error(
+            'DUPLICATE_PAYMENT_IDEMPOTENCY_KEY: Mã khóa thanh toán gộp bàn đã được sử dụng cho phiên bàn khác.'
+          );
+        }
+
+        if (
+          !targetSession &&
+          (resolvedTableId || targetTable) &&
+          replay.some((order) =>
+            resolvedTableId
+              ? (order.table_id ?? '') !== resolvedTableId
+              : (order.table_label ?? '').trim().toLowerCase() !== targetTable
+          )
+        ) {
+          throw new Error(
+            'DUPLICATE_PAYMENT_IDEMPOTENCY_KEY: Mã khóa thanh toán gộp bàn đã được sử dụng cho bàn khác.'
+          );
+        }
+
+        return summarizeSettledOrders(params.shop_id, replay);
+      }
     }
     const matchingIndices: number[] = [];
     for (let i = 0; i < store.orders.length; i++) {

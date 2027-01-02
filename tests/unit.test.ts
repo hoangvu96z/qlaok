@@ -3010,7 +3010,7 @@ describe('Suite 9: Shop Memberships, Shared Quote/Discount, Payment Lifecycle & 
       const postCancelEditJson = await postCancelEditRes.json();
       assert.equal(postCancelEditJson.code, 'ORDER_ALREADY_ACCEPTED');
 
-      // 9. Repeated cancel on already-cancelled order is also rejected (409) and does NOT restock again
+      // 9. Repeated identical cancel on already-cancelled order is idempotent (200), does NOT restock again, and does NOT duplicate audit log
       const repeatCancelRes = await ordersPatch(
         new Request('http://localhost:3000/api/orders', {
           method: 'PATCH',
@@ -3022,7 +3022,9 @@ describe('Suite 9: Shop Memberships, Shared Quote/Discount, Payment Lifecycle & 
           }),
         })
       );
-      assert.equal(repeatCancelRes.status, 409);
+      assert.equal(repeatCancelRes.status, 200);
+      const repeatCancelJson = await repeatCancelRes.json();
+      assert.equal(repeatCancelJson.order.status, 'cancelled');
       enriched = enrichItemsWithInventory(
         SEED_ITEMS.filter((i) => i.id === testItemId)
       );
@@ -3030,6 +3032,21 @@ describe('Suite 9: Shop Memberships, Shared Quote/Discount, Payment Lifecycle & 
         enriched[0].stock_quantity,
         10,
         'Stock must remain 10 (not restored more than once)'
+      );
+      const auditAfterReplay = fs.readFileSync(tempAuditLogFile, 'utf8');
+      const replayAuditLines = auditAfterReplay
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+      const cancelAuditsAfterReplay = replayAuditLines.filter(
+        (entry) =>
+          entry.orderId === created!.id && entry.action === 'customer_cancel_order'
+      );
+      assert.equal(
+        cancelAuditsAfterReplay.length,
+        1,
+        'Audit log must contain exactly one customer_cancel_order record after replay'
       );
 
       // 10. Also assert that if an order were already preparing or paid, guest cancellation would be rejected (409)
@@ -3578,6 +3595,8 @@ describe('Guest flow: opening hours (timezone + overnight), SHOP_CLOSED, error l
   });
 
   test('G.6 localizeGuestOrderError maps server codes to localized text and never leaks raw CODE strings', () => {
+    assert.match(localizeGuestOrderError({ code: 'INVALID_OPTION' }, 'vi'), /Tùy chọn.*xóa món.*chọn lại/);
+    assert.match(localizeGuestOrderError({ code: 'REQUIRED_OPTION' }, 'en'), /option.*Remove.*again/i);
     const ko = getGuestOrderLabels('ko');
     assert.equal(localizeGuestOrderError({ code: 'ITEM_UNAVAILABLE' }, 'ko'), ko.errorItemUnavailable);
     assert.equal(localizeGuestOrderError({ error: 'ITEM_UNAVAILABLE: Món "Phở" hiện đã tạm hết hàng.' }, 'vi'), getGuestOrderLabels('vi').errorItemUnavailable);

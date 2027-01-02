@@ -1336,6 +1336,9 @@ export interface GuestOrderLabelSet {
   cancellingOrder: string;
   clearSelectionConfirm: string;
   dismissOrderBtn: string;
+  lineSubtotalLabel: string;
+  orderSubtotalLabel: string;
+  orderDiscountLabel: string;
 }
 
 const GUEST_ORDER_LABELS_EN: GuestOrderLabelSet = {
@@ -1379,6 +1382,9 @@ const GUEST_ORDER_LABELS_EN: GuestOrderLabelSet = {
   cancellingOrder: 'Cancelling order...',
   clearSelectionConfirm: 'Remove all selected items?',
   dismissOrderBtn: 'Close & start a new order',
+  lineSubtotalLabel: 'Subtotal',
+  orderSubtotalLabel: 'Subtotal',
+  orderDiscountLabel: 'Discount',
 };
 
 /**
@@ -1431,6 +1437,9 @@ export const GUEST_ORDER_LABELS: Record<
     cancellingOrder: 'Đang hủy đơn...',
     clearSelectionConfirm: 'Xóa toàn bộ món đã chọn?',
     dismissOrderBtn: 'Đóng & đặt đơn mới',
+    lineSubtotalLabel: 'Thành tiền',
+    orderSubtotalLabel: 'Tạm tính',
+    orderDiscountLabel: 'Giảm giá',
   },
   ko: {
     shopClosedTitle: '현재 영업 시간이 아닙니다',
@@ -1462,6 +1471,9 @@ export const GUEST_ORDER_LABELS: Record<
     cancellingOrder: '주문 취소 중...',
     clearSelectionConfirm: '선택한 메뉴를 모두 삭제하시겠습니까?',
     dismissOrderBtn: '닫고 새 주문하기',
+    lineSubtotalLabel: '소계',
+    orderSubtotalLabel: '소계',
+    orderDiscountLabel: '할인',
   },
   ja: {
     shopClosedTitle: '現在営業時間外です',
@@ -1493,6 +1505,9 @@ export const GUEST_ORDER_LABELS: Record<
     cancellingOrder: 'キャンセル中...',
     clearSelectionConfirm: '選択した商品をすべて削除しますか？',
     dismissOrderBtn: '閉じて新しく注文する',
+    lineSubtotalLabel: '小計',
+    orderSubtotalLabel: '小計',
+    orderDiscountLabel: '割引',
   },
   zh: {
     shopClosedTitle: '本店目前已打烊',
@@ -1523,6 +1538,9 @@ export const GUEST_ORDER_LABELS: Record<
     cancellingOrder: '正在取消订单...',
     clearSelectionConfirm: '确定清空所有已选菜品吗？',
     dismissOrderBtn: '关闭并重新下单',
+    lineSubtotalLabel: '小计',
+    orderSubtotalLabel: '小计',
+    orderDiscountLabel: '折扣',
   },
   es: {
     shopClosedTitle: 'El local está cerrado ahora',
@@ -1554,6 +1572,9 @@ export const GUEST_ORDER_LABELS: Record<
     cancellingOrder: 'Cancelando pedido...',
     clearSelectionConfirm: '¿Eliminar todos los productos seleccionados?',
     dismissOrderBtn: 'Cerrar y hacer un nuevo pedido',
+    lineSubtotalLabel: 'Subtotal',
+    orderSubtotalLabel: 'Subtotal',
+    orderDiscountLabel: 'Descuento',
   },
   it: {
     shopClosedTitle: 'Il locale è attualmente chiuso',
@@ -1585,6 +1606,9 @@ export const GUEST_ORDER_LABELS: Record<
     cancellingOrder: 'Annullamento in corso...',
     clearSelectionConfirm: 'Rimuovere tutti i prodotti selezionati?',
     dismissOrderBtn: 'Chiudi e fai un nuovo ordine',
+    lineSubtotalLabel: 'Subtotale',
+    orderSubtotalLabel: 'Subtotale',
+    orderDiscountLabel: 'Sconto',
   },
   ru: {
     shopClosedTitle: 'Заведение сейчас закрыто',
@@ -1616,6 +1640,9 @@ export const GUEST_ORDER_LABELS: Record<
     cancellingOrder: 'Отмена заказа...',
     clearSelectionConfirm: 'Удалить все выбранные блюда?',
     dismissOrderBtn: 'Закрыть и сделать новый заказ',
+    lineSubtotalLabel: 'Подытог',
+    orderSubtotalLabel: 'Подытог',
+    orderDiscountLabel: 'Скидка',
   },
 };
 
@@ -1628,6 +1655,17 @@ export function getGuestOrderLabels(locale: SupportedLocale): GuestOrderLabelSet
  * Map a server order error (stable `code` field and/or "CODE: message" text and HTTP
  * status) to a localized guest-facing message. Never returns raw server text.
  */
+const GUEST_OPTION_CHANGED: Record<SupportedLocale, string> = {
+  vi: 'Tùy chọn của món đã thay đổi. Hãy xóa món đó khỏi giỏ, chọn lại từ thực đơn rồi gửi đơn.',
+  en: 'An item option has changed. Remove that item from your cart, select it again from the menu, then submit.',
+  ko: '상품 옵션이 변경되었습니다. 장바구니에서 해당 상품을 삭제하고 메뉴에서 다시 선택한 후 주문해 주세요.',
+  ja: '商品の選択肢が変更されました。カートから商品を削除し、メニューから選び直して注文してください。',
+  zh: '商品选项已更改。请从购物车中移除该商品，在菜单中重新选择后提交订单。',
+  es: 'Una opción del producto ha cambiado. Elimina el producto del carrito, selecciónalo de nuevo en el menú y envía el pedido.',
+  it: 'Un’opzione del prodotto è cambiata. Rimuovi il prodotto dal carrello, selezionalo di nuovo dal menu e invia l’ordine.',
+  ru: 'Вариант блюда изменился. Удалите блюдо из корзины, выберите его заново в меню и отправьте заказ.',
+};
+
 export function localizeGuestOrderError(
   input: { code?: string | null; error?: string | null; status?: number | null },
   locale: SupportedLocale
@@ -1644,8 +1682,12 @@ export function localizeGuestOrderError(
     case 'ITEM_UNAVAILABLE':
     case 'ITEM_NOT_IN_SHOP':
     case 'INVALID_ITEM_ID':
-    case 'INVALID_OPTION':
       return labels.errorItemUnavailable;
+    case 'INVALID_OPTION':
+    case 'REQUIRED_OPTION':
+    case 'DUPLICATE_OPTION':
+    case 'MULTIPLE_OPTIONS':
+      return GUEST_OPTION_CHANGED[locale] || GUEST_OPTION_CHANGED.en;
     case 'INSUFFICIENT_STOCK':
       return labels.errorInsufficientStock;
     case 'ORDER_ALREADY_ACCEPTED':

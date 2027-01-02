@@ -13,6 +13,7 @@ import { SEED_SHOPS } from '@/lib/seed-data';
 import {
   isShopBoundStaffSession,
   requireAuthenticatedUser,
+  staffSessionUnavailableResponse,
   type VerifiedSessionUser,
 } from '@/lib/server-auth';
 import { verifyActiveShopStaffSession } from '@/lib/staff-accounts';
@@ -150,6 +151,9 @@ export async function requireAiCaller(
         })
       : null;
 
+    if (staffSession?.failureReason === 'unavailable') {
+      return { errorResponse: staffSessionUnavailableResponse() };
+    }
     if (!staffSession?.active) {
       return {
         errorResponse: NextResponse.json(

@@ -642,10 +642,10 @@ export async function dbGetShopMembershipForUser(
         .select('*')
         .eq('shop_id', shopId)
         .eq('user_id', userId);
-      if (error) {
+      if (error || !Array.isArray(data)) {
         throw new Error('SHOP_MEMBERSHIP_QUERY_FAILED');
       }
-      const row = Array.isArray(data) ? data[0] : null;
+      const row = data[0];
       return row && typeof row === 'object'
         ? normalizeMembershipRow(row as Record<string, unknown>)
         : null;

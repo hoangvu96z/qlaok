@@ -96,3 +96,22 @@ test('table export retains the visible code, section and availability badge', ()
   const value = column.getExportValue({ table_id: table.id, table_label: 'Bàn 01' } as Parameters<typeof column.getExportValue>[0], 0);
   assert.equal(value, 'Bàn 01 · #T01 · Tạm ngưng · Tầng 2');
 });
+
+test('daily refund totals use the refund date even when the order was created outside the selected period', () => {
+  const createdYesterday = order('late-refund', { created_at: '2026-10-18T12:00:00Z', payment_status: 'refunded', total_amount: 120, refunded_at: '2026-10-19T18:00:00Z' });
+  const todayOrders = [order('today')];
+  const rows = summarizeOrdersByDay(todayOrders, { refundOrders: [createdYesterday], dateBounds: filters.dateBounds });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dateKey, '2026-10-20');
+  assert.equal(rows[0].refundedAmount, 120);
+  assert.equal(rows[0].ordersCount, 1);
+  const yesterdayRows = summarizeOrdersByDay([createdYesterday], { refundOrders: [createdYesterday], dateBounds: { start: '2026-10-19', end: '2026-10-19' } });
+  assert.equal(yesterdayRows[0].refundedAmount, 0);
+  const noOrderRows = summarizeOrdersByDay([], { refundOrders: [createdYesterday], dateBounds: filters.dateBounds });
+  assert.equal(noOrderRows[0].ordersCount, 0);
+  assert.equal(noOrderRows[0].refundedAmount, 120);
+  const undated = order('missing-date', { payment_status: 'refunded', refunded_at: null });
+  assert.equal(summarizeOrdersByDay([], { refundOrders: [undated], dateBounds: filters.dateBounds }).length, 0);
+  const exported = buildCurrentViewExportPayload({ ...payloadBase(), activeTab: 'daily_summary', filteredOrders: todayOrders, dailyRefundOrders: [createdYesterday] });
+  assert.equal(exported.dataset.rows[0].refundedAmount, 120);
+});

@@ -464,10 +464,12 @@ test('isNonNegativeSafeInteger: correctly identifies non-negative safe integers'
   assert.equal(isNonNegativeSafeInteger(Number.MAX_SAFE_INTEGER + 10), false);
 });
 
-test('getExpectedMigrationFilenames: sources exact 41 local migrations including 002z CWD-independently', () => {
+test('getExpectedMigrationFilenames: sources exact 43 local migrations including 002z CWD-independently', () => {
   assert.ok(MIGRATIONS_DIR.endsWith('supabase/migrations'));
   const filenames = getExpectedMigrationFilenames();
-  assert.equal(filenames.length, 41);
+  assert.equal(filenames.length, 43);
+  assert.equal(filenames.includes('20270101000100_settle_table_bill_idempotency_lock.sql'), true);
+  assert.equal(filenames.includes('20270102000100_report_orders_snapshot.sql'), true);
   assert.equal(
     filenames.includes('20261126000100_settle_table_bill_optimistic_lock.sql'),
     true

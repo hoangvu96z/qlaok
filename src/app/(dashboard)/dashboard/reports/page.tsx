@@ -193,7 +193,7 @@ export default function OrdersReportAndExportPage() {
       try {
         const authHeaders = getAuthHeaders();
         const [ordersRes, tablesRes] = await Promise.all([
-          fetch(`/api/orders?shopId=${encodeURIComponent(currentShopId)}`, {
+          fetch(`/api/orders?shopId=${encodeURIComponent(currentShopId)}&view=reports`, {
             headers: authHeaders,
             cache: 'no-store',
           }),
@@ -231,7 +231,9 @@ export default function OrdersReportAndExportPage() {
         } else {
           const errData = await ordersRes.json().catch(() => null);
           setLoadError(
-            errData?.error ||
+            (errData?.code === 'REPORT_ORDER_SNAPSHOT_CAP_EXCEEDED'
+              ? 'REPORT_ORDER_SNAPSHOT_CAP_EXCEEDED'
+              : errData?.error) ||
               txRef.current(
                 'Không thể tải danh sách đơn hàng cho báo cáo.',
                 'Failed to load orders for report.'
@@ -370,9 +372,21 @@ export default function OrdersReportAndExportPage() {
     [filteredOrders]
   );
 
+  // The order filter uses creation date; refunds must also include older orders
+  // whose refund timestamp falls within the selected period.
+  const dailyRefundOrders = useMemo(() => filterReportOrders(
+    orders,
+    {
+      dateBounds: { start: '0000-01-01', end: '9999-12-31' },
+      statusFilter, paymentStatusFilter, paymentMethodFilter, sourceFilter, searchQuery,
+    },
+    { shopId: activeShop?.id, tableById }
+  ).filter((order) => order.payment_status === 'refunded'),
+  [orders, statusFilter, paymentStatusFilter, paymentMethodFilter, sourceFilter, searchQuery, activeShop?.id, tableById]);
+
   const dailySummaryList: DailySummaryRow[] = useMemo(
-    () => summarizeOrdersByDay(filteredOrders),
-    [filteredOrders]
+    () => summarizeOrdersByDay(filteredOrders, { refundOrders: dailyRefundOrders, dateBounds: effectiveDateBounds }),
+    [filteredOrders, dailyRefundOrders, effectiveDateBounds]
   );
 
   const itemSummaryList: ItemSummaryRow[] = useMemo(
@@ -557,6 +571,7 @@ export default function OrdersReportAndExportPage() {
         searchQuery,
       },
       filteredOrders,
+      dailyRefundOrders,
       shopTables,
       sortState: sortByTab[activeViewTab],
       page: activePagedInfo.page,
@@ -574,6 +589,7 @@ export default function OrdersReportAndExportPage() {
     sourceFilter,
     searchQuery,
     filteredOrders,
+    dailyRefundOrders,
     shopTables,
     sortByTab,
     activePagedInfo.page,
@@ -1706,7 +1722,12 @@ export default function OrdersReportAndExportPage() {
         >
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
-            <span>{loadError || tablesLoadError}</span>
+            <span>{loadError === 'REPORT_ORDER_SNAPSHOT_CAP_EXCEEDED'
+              ? tx(
+                  'Lịch sử vượt quá 100.000 đơn, không thể tải đầy đủ báo cáo. Vui lòng liên hệ hỗ trợ.',
+                  'The order history exceeds 100,000 orders and cannot be loaded in full. Please contact support.'
+                )
+              : loadError || tablesLoadError}</span>
           </div>
           <button
             type="button"
@@ -2047,10 +2068,15 @@ export default function OrdersReportAndExportPage() {
           <div className="border-b border-slate-100 px-5 py-3.5">
             <p className="text-xs font-semibold text-slate-600">
               {tx(
-                'Doanh thu thực thu ngày (Tiền mặt, VietQR, Thực thu) chỉ cộng các đơn hợp lệ ĐÃ THU TIỀN, đồng bộ với thẻ KPI tổng quan.',
-                'Daily collected revenue (Cash, VietQR, Collected) sums only non-cancelled PAID orders, matching the top KPI cards.'
+                'Thực thu tính theo ngày tạo đơn và trạng thái hiện tại. Hoàn tiền tính theo ngày hoàn, trong các đơn đã tải và bộ lọc đang chọn; đơn thiếu ngày hoàn không được tính.',
+                'Collected revenue uses order creation date and current status. Refunds use the refund date among loaded orders and selected filters; orders without a refund date are excluded.'
               )}
             </p>
+            {dailyRefundOrders.some((order) => !order.refunded_at || !Number.isFinite(new Date(order.refunded_at).getTime())) && (
+              <p className="mt-1 text-xs font-bold text-amber-700" role="status">
+                {tx('Một số đơn hoàn tiền thiếu ngày hoàn hợp lệ và không được tính vào cột hoàn tiền theo ngày.', 'Some refunded orders lack a valid refund date and are excluded from daily refund totals.')}
+              </p>
+            )}
           </div>
           <AppDataTable<DailySummaryRow>
             keyField="dateKey"

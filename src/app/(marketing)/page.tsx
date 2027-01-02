@@ -1236,6 +1236,7 @@ export default function MarketingLandingPage() {
         shop={demoShop}
         locale={demoLocale}
         cart={demoCart}
+        isReadOnlyPreview
         onUpdateQuantity={(idx, delta) => {
           setDemoCart((prev) => {
             const next = [...prev];
