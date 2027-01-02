@@ -13,12 +13,16 @@ import {
   UtensilsCrossed,
   Scissors,
   ShoppingBag,
+  ShieldCheck,
+  LogOut,
 } from 'lucide-react';
-import { BusinessVertical, Profile } from '@/types/qlaok';
+import { BusinessVertical, Profile, ShopMembership } from '@/types/qlaok';
 import { VIETNAM_PROVINCES_34 } from '@/lib/vietnam-provinces';
 import {
+  clearStoredAuthOwner,
   getAuthHeaders,
   getStoredAuthOwner,
+  revokeAndClearStoredAuthOwner,
   setStoredAuthOwner,
 } from '@/lib/auth-session';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -30,6 +34,8 @@ import {
 import {
   executeOnboardingCompletion,
   formatOnboardingBulkImportError,
+  isStaffAccountForbiddenFromShopCreation,
+  resolveOnboardingAccessState,
   type OnboardingDraftShop,
 } from '@/lib/onboarding-flow';
 
@@ -66,11 +72,18 @@ export default function OnboardingWizardPage() {
   >(null);
   const [catalogImportFailed, setCatalogImportFailed] = useState(false);
   // Guard against silently creating duplicate stores for users who already
-  // own or belong to a shop.
+  // own or belong to a shop, and block staff accounts forbidden from creating stores.
   const [existingShops, setExistingShops] = useState<{
     owned: number;
     member: number;
+    workspaceHref: string;
   } | null>(null);
+  const [staffBlockedState, setStaffBlockedState] = useState<{
+    workspaceHref: string | null;
+    shopName: string | null;
+    loadError: boolean;
+  } | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,8 +91,8 @@ export default function OnboardingWizardPage() {
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('intent') === 'new_branch';
     (async () => {
+      let owner = getStoredAuthOwner();
       try {
-        let owner = getStoredAuthOwner();
         if (!owner) {
           try {
             const syncRes = await fetch('/api/auth', {
@@ -118,20 +131,82 @@ export default function OnboardingWizardPage() {
           `/api/shops?ownerId=${encodeURIComponent(owner.id)}`,
           { headers: getAuthHeaders(), cache: 'no-store' }
         );
+        if (res.status === 401 || res.status === 403) {
+          clearStoredAuthOwner();
+          if (!cancelled) {
+            router.replace('/login');
+          }
+          return;
+        }
         if (res.ok) {
           const data = (await res.json()) as {
-            shops?: Array<{ id: string; owner_id?: string }>;
+            shops?: Array<{ id: string; owner_id?: string; name?: string }>;
+            profile?: Profile;
+            memberships?: Record<string, ShopMembership>;
           };
-          const shops = data.shops || [];
-          const owned = shops.filter((s) => s.owner_id === owner.id).length;
-          const member = shops.length - owned;
-          if (!cancelled && shops.length > 0 && !(wantsNewBranch && owned > 0)) {
-            setExistingShops({ owned, member });
+          const effectiveProfile = data.profile || owner;
+          if (!cancelled && data.profile) {
+            setOwnerProfile(effectiveProfile);
+          }
+          const access = resolveOnboardingAccessState({
+            profile: effectiveProfile,
+            shops: data.shops || [],
+            memberships: data.memberships || null,
+            wantsNewBranch,
+            loadError: false,
+          });
+          if (!cancelled) {
+            if (access.kind === 'staff_blocked') {
+              setStaffBlockedState({
+                workspaceHref: access.workspaceHref,
+                shopName: access.shopName,
+                loadError: false,
+              });
+              setExistingShops(null);
+            } else if (access.kind === 'existing_shops') {
+              setExistingShops({
+                owned: access.owned,
+                member: access.member,
+                workspaceHref: access.workspaceHref,
+              });
+              setStaffBlockedState(null);
+            }
+          }
+        } else if (!cancelled && isStaffAccountForbiddenFromShopCreation(owner)) {
+          const access = resolveOnboardingAccessState({
+            profile: owner,
+            shops: [],
+            memberships: null,
+            wantsNewBranch,
+            loadError: true,
+          });
+          if (access.kind === 'staff_blocked') {
+            setStaffBlockedState({
+              workspaceHref: access.workspaceHref,
+              shopName: access.shopName,
+              loadError: true,
+            });
           }
         }
       } catch {
-        // Network failure: fall through to the wizard; the user must still
-        // submit explicitly, so no store is created silently.
+        // Network failure: staff accounts still must NEVER enter forbidden shop
+        // creation; owners fall through to the wizard and must still submit explicitly.
+        if (!cancelled && isStaffAccountForbiddenFromShopCreation(owner)) {
+          const access = resolveOnboardingAccessState({
+            profile: owner,
+            shops: [],
+            memberships: null,
+            wantsNewBranch,
+            loadError: true,
+          });
+          if (access.kind === 'staff_blocked') {
+            setStaffBlockedState({
+              workspaceHref: access.workspaceHref,
+              shopName: access.shopName,
+              loadError: true,
+            });
+          }
+        }
       } finally {
         if (!cancelled) setCheckingAuth(false);
       }
@@ -255,6 +330,90 @@ export default function OnboardingWizardPage() {
     );
   }
 
+  const isStaffForbidden =
+    Boolean(staffBlockedState) ||
+    isStaffAccountForbiddenFromShopCreation(ownerProfile);
+
+  if (isStaffForbidden) {
+    const targetWorkspaceHref = staffBlockedState?.workspaceHref ?? null;
+    const assignedShopName = staffBlockedState?.shopName ?? null;
+    const handleStaffSignOut = async () => {
+      setSigningOut(true);
+      try {
+        await revokeAndClearStoredAuthOwner();
+      } catch {
+        clearStoredAuthOwner();
+      } finally {
+        setSigningOut(false);
+        router.replace('/login');
+      }
+    };
+
+    return (
+      <div
+        data-testid="onboarding-staff-blocked"
+        className="min-h-screen bg-slate-950 text-white theme-surface-page flex flex-col justify-center items-center p-4"
+      >
+        <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 sm:p-8 shadow-2xl space-y-5 text-center">
+          <ShieldCheck className="mx-auto h-10 w-10 text-amber-400" />
+          <h1 className="text-xl font-black">
+            {tx(
+              'Tài khoản nhân viên không thể tạo cửa hàng',
+              'Staff accounts cannot create a store'
+            )}
+          </h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            {staffBlockedState?.loadError
+              ? tx(
+                  'Không thể kiểm tra danh sách cửa hàng lúc này. Tài khoản nhân viên chỉ hoạt động trong cửa hàng được chủ quán cấp quyền và không thể tạo cửa hàng mới.',
+                  'Could not verify your store assignment right now. Staff accounts can only work inside their assigned store and cannot create a new store.'
+                )
+              : targetWorkspaceHref
+                ? assignedShopName
+                  ? tx(
+                      'Tài khoản nhân viên của bạn gắn với cửa hàng "{shopName}". Hãy quay lại không gian làm việc để tiếp tục xử lý công việc.',
+                      'Your staff account is assigned to "{shopName}". Return to your workspace to continue working.',
+                      { shopName: assignedShopName }
+                    )
+                  : tx(
+                      'Tài khoản nhân viên chỉ sử dụng cho cửa hàng được phân công và không thể tạo cửa hàng mới.',
+                      'Staff accounts are scoped to their assigned store and cannot create a new store.'
+                    )
+                : tx(
+                    'Tài khoản nhân viên không thể tạo cửa hàng mới và hiện chưa có khu vực làm việc được cấp quyền. Vui lòng liên hệ chủ quán hoặc đăng xuất để dùng tài khoản Chủ quán.',
+                    'Staff accounts cannot create a new store and currently have no permitted workspace. Please contact the store owner or sign out to use an Owner account.'
+                  )}
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2 justify-center">
+            {targetWorkspaceHref && (
+              <button
+                type="button"
+                onClick={() => router.push(targetWorkspaceHref)}
+                data-testid="onboarding-staff-go-workspace"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-black text-slate-950 hover:bg-emerald-400"
+              >
+                <span>
+                  {tx('Vào không gian làm việc', 'Go to workspace')}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleStaffSignOut()}
+              data-testid="onboarding-staff-signout"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 px-5 py-3 text-xs font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>{tx('Đăng xuất', 'Sign out')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (existingShops) {
     return (
       <div
@@ -282,7 +441,7 @@ export default function OnboardingWizardPage() {
           <div className="flex flex-col sm:flex-row gap-2 justify-center">
             <button
               type="button"
-              onClick={() => router.push('/dashboard')}
+              onClick={() => router.push(existingShops.workspaceHref)}
               data-testid="onboarding-go-dashboard"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-black text-slate-950 hover:bg-emerald-400"
             >
@@ -456,10 +615,11 @@ export default function OnboardingWizardPage() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
+                <label htmlFor="onboarding-shop-name" className="block text-xs font-bold text-slate-300 mb-1">
                   {t('onboarding.shopNameLabel')} *
                 </label>
                 <input
+                  id="onboarding-shop-name"
                   type="text"
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
@@ -472,10 +632,11 @@ export default function OnboardingWizardPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
+                <label htmlFor="onboarding-tagline" className="block text-xs font-bold text-slate-300 mb-1">
                   {tx('Lời giới thiệu ngắn (tùy chọn)', 'Short tagline (optional)')}
                 </label>
                 <input
+                  id="onboarding-tagline"
                   type="text"
                   value={taglineVi}
                   onChange={(e) => setTaglineVi(e.target.value)}
@@ -533,10 +694,11 @@ export default function OnboardingWizardPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
+                <label htmlFor="onboarding-city" className="block text-xs font-bold text-slate-300 mb-1">
                   {t('onboarding.cityLabel')}
                 </label>
                 <select
+                  id="onboarding-city"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-xs font-bold text-white"
@@ -555,10 +717,11 @@ export default function OnboardingWizardPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
+                <label htmlFor="onboarding-phone" className="block text-xs font-bold text-slate-300 mb-1">
                   {t('onboarding.phoneLabel')}
                 </label>
                 <input
+                  id="onboarding-phone"
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -569,10 +732,11 @@ export default function OnboardingWizardPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">
+              <label htmlFor="onboarding-address" className="block text-xs font-bold text-slate-300 mb-1">
                 {tx('Địa chỉ chi tiết', 'Street address')}
               </label>
               <input
+                id="onboarding-address"
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
@@ -586,10 +750,11 @@ export default function OnboardingWizardPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
               <div>
-                <label className="block text-xs font-bold text-emerald-400 mb-1">
+                <label htmlFor="onboarding-wifi-name" className="block text-xs font-bold text-emerald-400 mb-1">
                   📶 {t('onboarding.wifiNameLabel')}
                 </label>
                 <input
+                  id="onboarding-wifi-name"
                   type="text"
                   value={wifiSsid}
                   onChange={(e) => setWifiSsid(e.target.value)}
@@ -598,10 +763,11 @@ export default function OnboardingWizardPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-emerald-400 mb-1">
+                <label htmlFor="onboarding-wifi-password" className="block text-xs font-bold text-emerald-400 mb-1">
                   🔑 {t('onboarding.wifiPassLabel')}
                 </label>
                 <input
+                  id="onboarding-wifi-password"
                   type="text"
                   value={wifiPassword}
                   onChange={(e) => setWifiPassword(e.target.value)}
@@ -677,10 +843,11 @@ export default function OnboardingWizardPage() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
+                <label htmlFor="onboarding-category" className="block text-xs font-bold text-slate-300 mb-1">
                   {tx('Danh mục đầu tiên', 'First category')}
                 </label>
                 <input
+                  id="onboarding-category"
                   type="text"
                   value={categoryVi}
                   onChange={(e) => setCategoryVi(e.target.value)}
@@ -690,13 +857,14 @@ export default function OnboardingWizardPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                  <label htmlFor="onboarding-item-name" className="block text-xs font-bold text-slate-300 mb-1">
                     {tx(
                       'Tên món / dịch vụ (Tiếng Việt) *',
                       'Item / service name (Vietnamese) *'
                     )}
                   </label>
                   <input
+                    id="onboarding-item-name"
                     type="text"
                     value={firstItemNameVi}
                     onChange={(e) => setFirstItemNameVi(e.target.value)}
@@ -705,10 +873,11 @@ export default function OnboardingWizardPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                  <label htmlFor="onboarding-item-price" className="block text-xs font-bold text-slate-300 mb-1">
                     {tx('Giá bán (VNĐ) *', 'Price (VND) *')}
                   </label>
                   <input
+                    id="onboarding-item-price"
                     type="number"
                     value={firstItemPrice}
                     onChange={(e) => setFirstItemPrice(e.target.value)}

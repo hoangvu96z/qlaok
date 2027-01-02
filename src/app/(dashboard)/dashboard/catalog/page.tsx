@@ -48,13 +48,17 @@ import { CatalogExcelImportModal } from '@/components/dashboard/CatalogExcelImpo
 import {
   buildCategoryNameI18n,
   getCategoryRenameAction,
+  isCatalogItemLimitReached,
   isCurrentCatalogRequest,
   isCurrentCatalogShop,
+  parseAuthoritativePlanTier,
   parseCatalogApiResponse,
+  resolveCatalogDisplayPlan,
   resolveNextCatalogData,
   shouldShowCatalogEmptyState,
   shouldShowCatalogLoadErrorBanner,
   shouldShowCatalogLoadErrorState,
+  shouldShowCatalogPlanQuotaNotice,
 } from '@/lib/dashboard-catalog';
 
 interface CatalogMutationError {
@@ -107,7 +111,7 @@ function CategoryChip({
       <div
         className={`inline-flex items-center gap-1.5 shrink-0 rounded-xl px-2 py-1 text-xs font-bold transition-colors ${
           active
-            ? 'bg-emerald-600 text-white ring-2 ring-emerald-400'
+            ? 'bg-emerald-700 text-white ring-2 ring-emerald-400'
             : 'bg-slate-100 text-slate-700 ring-1 ring-slate-300'
         }`}
       >
@@ -153,7 +157,7 @@ function CategoryChip({
             type="submit"
             data-testid={`category-rename-save-${cat.id}`}
             disabled={isSaving || !editingName.trim()}
-            className="rounded-lg p-1 opacity-80 hover:opacity-100 disabled:opacity-40"
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg disabled:opacity-40"
             title={tx('Lưu', 'Save')}
             aria-label={tx('Lưu', 'Save')}
           >
@@ -168,7 +172,7 @@ function CategoryChip({
             data-testid={`category-rename-cancel-${cat.id}`}
             onClick={onCancelRename}
             disabled={isSaving}
-            className="rounded-lg p-1 opacity-80 hover:opacity-100 disabled:opacity-40"
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg disabled:opacity-40"
             title={tx('Hủy', 'Cancel')}
             aria-label={tx('Hủy', 'Cancel')}
           >
@@ -183,7 +187,7 @@ function CategoryChip({
     <div
       className={`inline-flex items-center gap-1 shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
         active
-          ? 'bg-emerald-600 text-white'
+          ? 'bg-emerald-700 text-white'
           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
       }`}
     >
@@ -191,6 +195,7 @@ function CategoryChip({
         type="button"
         data-testid={`category-chip-select-${cat.id}`}
         onClick={onSelect}
+        className="min-h-9"
       >
         {cat.name_i18n.vi} ({count})
       </button>
@@ -203,7 +208,7 @@ function CategoryChip({
             onStartRename();
           }}
           disabled={savingCategoryId !== null && savingCategoryId !== undefined}
-          className="ml-1 opacity-60 hover:opacity-100 disabled:opacity-30"
+          className="ml-1 inline-flex min-h-9 min-w-9 items-center justify-center disabled:opacity-30"
           title={tx('Đổi tên danh mục', 'Rename category')}
           aria-label={tx('Đổi tên danh mục: {name}', 'Rename category: {name}', {
             name: cat.name_i18n.vi,
@@ -221,7 +226,7 @@ function CategoryChip({
             deletingCategoryId === cat.id ||
             (savingCategoryId !== null && savingCategoryId !== undefined)
           }
-          className="ml-1 opacity-60 hover:opacity-100 disabled:cursor-wait disabled:opacity-30"
+          className="ml-1 inline-flex min-h-9 min-w-9 items-center justify-center disabled:cursor-wait disabled:opacity-30"
           title={tx('Xóa danh mục', 'Delete category')}
           aria-label={tx('Xóa danh mục', 'Delete category')}
         >
@@ -233,7 +238,8 @@ function CategoryChip({
 }
 
 export default function DashboardCatalogPage() {
-  const { activeShop, activeMembership } = useDashboard();
+  const { activeShop, activeShopPlan, activeMembership, setShopPlan } =
+    useDashboard();
   const { locale, t, tx } = useAppI18n();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const canManageCatalog = membershipHasPermission(
@@ -259,7 +265,10 @@ export default function DashboardCatalogPage() {
   const [savingCategoryId, setSavingCategoryId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<CatalogItem[]>([]);
-  const [ownerPlan, setOwnerPlan] = useState<PlanTier>('free');
+  const [resolvedCatalogPlan, setResolvedCatalogPlan] = useState<{
+    shopId: string;
+    plan: PlanTier;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'all'>(
     'all'
@@ -347,10 +356,16 @@ export default function DashboardCatalogPage() {
         setItems((prev) =>
           resolveNextCatalogData({ categories: [], items: prev, ownerPlan: 'free' }, parsed).items
         );
-        setOwnerPlan((prev) =>
-          resolveNextCatalogData({ categories: [], items: [], ownerPlan: prev }, parsed).ownerPlan
-        );
         if (parsed.ok) {
+          const authoritativePlan = parseAuthoritativePlanTier(
+            data && typeof data === 'object'
+              ? (data as { ownerPlan?: unknown }).ownerPlan
+              : undefined
+          );
+          if (authoritativePlan) {
+            setResolvedCatalogPlan({ shopId, plan: authoritativePlan });
+            setShopPlan?.(shopId, authoritativePlan);
+          }
           setLoadError(false);
           setHasLoaded(true);
         } else {
@@ -364,7 +379,7 @@ export default function DashboardCatalogPage() {
         }
       }
     },
-    [activeShop]
+    [activeShop, setShopPlan]
   );
 
   useEffect(() => {
@@ -373,7 +388,7 @@ export default function DashboardCatalogPage() {
     setSelectedCategoryId('all');
     setSearchQuery('');
     setCurrentPage(1);
-    setOwnerPlan('free');
+    setResolvedCatalogPlan(null);
     setLoadError(false);
     setHasLoaded(false);
     setMutationError(null);
@@ -1134,15 +1149,26 @@ export default function DashboardCatalogPage() {
     );
   }
 
-  const planTier = ownerPlan;
-  const planCfg = PLAN_CONFIGS[planTier];
-  const itemLimitReached = items.length >= planCfg.maxItems;
+  const planTier = resolveCatalogDisplayPlan({
+    activeShopId: activeShop.id,
+    resolvedCatalogPlan,
+    activeShopPlan,
+  });
+  const planCfg = planTier ? PLAN_CONFIGS[planTier] : null;
+  const itemLimitReached = isCatalogItemLimitReached({
+    hasLoaded,
+    planTier,
+    itemCount: items.length,
+    maxItems: planCfg ? planCfg.maxItems : null,
+  });
   const planLabel =
     planTier === 'premium'
       ? tx('Gói Cao Cấp (Premium)', 'Premium Plan')
       : planTier === 'basic'
         ? tx('Gói Cơ Bản (Basic)', 'Basic Plan')
-        : tx('Gói Khởi Đầu (Free)', 'Starter Plan (Free)');
+        : planTier === 'free'
+          ? tx('Gói Khởi Đầu (Free)', 'Starter Plan (Free)')
+          : '';
 
   const handleToggleSelectItem = (itemId: string, nextSelected: boolean) => {
     if (bulkActionPending || !canAdjustInventory) return;
@@ -1997,7 +2023,7 @@ export default function DashboardCatalogPage() {
                   : undefined
               }
               title={
-                itemLimitReached
+                itemLimitReached && planCfg
                   ? tx(
                       'Đã đạt giới hạn {max} món của gói hiện tại',
                       'Reached the {max}-item limit of your plan',
@@ -2010,7 +2036,7 @@ export default function DashboardCatalogPage() {
                 setEditingItem(null);
                 setIsModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-500 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
             >
               <Plus className="h-4 w-4" />
               <span>{tx('Thêm món mới', 'Add Item')}</span>
@@ -2019,7 +2045,7 @@ export default function DashboardCatalogPage() {
         </div>
       </div>
 
-      {canManageCatalog && itemLimitReached && !dismissedItemLimitHint && (
+      {canManageCatalog && itemLimitReached && planCfg && !dismissedItemLimitHint && (
         <div
           id="catalog-item-limit-hint"
           data-testid="catalog-item-limit-hint"
@@ -2056,7 +2082,12 @@ export default function DashboardCatalogPage() {
       )}
 
       {/* Plan Quota Usage Bar */}
-      {!dismissedQuotaNotice && (
+      {shouldShowCatalogPlanQuotaNotice({
+        hasLoaded,
+        loadError,
+        planTier,
+        dismissed: dismissedQuotaNotice,
+      }) && planCfg && (
         <div
           role="status"
           data-testid="catalog-plan-quota-notice"
@@ -2066,7 +2097,10 @@ export default function DashboardCatalogPage() {
             <Crown className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
             <span className="font-bold">
               {planLabel}: {tx('Đang dùng', 'Using')}{' '}
-              <strong className="text-amber-950">{items.length}</strong> /{' '}
+              <strong className="text-amber-950">
+                {hasLoaded ? items.length : '...'}
+              </strong>{' '}
+              /{' '}
               {planCfg.maxItems > 9000
                 ? tx('Không giới hạn', 'Unlimited')
                 : tx('{max} món', '{max} items', { max: planCfg.maxItems })}
@@ -2103,6 +2137,7 @@ export default function DashboardCatalogPage() {
           >
             <input
               type="text"
+              aria-label={tx('Tên danh mục mới', 'New category name')}
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               placeholder={tx(
@@ -2136,9 +2171,9 @@ export default function DashboardCatalogPage() {
               setSelectedCategoryId('all');
               setCurrentPage(1);
             }}
-            className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+            className={`min-h-9 shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
               selectedCategoryId === 'all'
-                ? 'bg-emerald-600 text-white'
+                ? 'bg-emerald-700 text-white'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -2187,6 +2222,7 @@ export default function DashboardCatalogPage() {
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
+          aria-label={tx('Tìm món hoặc dịch vụ', 'Search items or services')}
           value={searchQuery}
           onChange={(e) => {
             setSearchQuery(e.target.value);
@@ -2355,7 +2391,7 @@ export default function DashboardCatalogPage() {
                 <div className="flex items-center justify-between sm:justify-start gap-2.5 shrink-0">
                   <span
                     data-testid="catalog-bulk-selected-count"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs"
                   >
                     <span>
                       {tx(

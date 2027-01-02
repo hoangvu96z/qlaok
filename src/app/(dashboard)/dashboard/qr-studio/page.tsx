@@ -19,7 +19,7 @@ const PRESET_COLORS = [
 export default function DashboardQrStudioPage() {
   const { activeShop, activeMembership, profile } = useDashboard();
   const { tx } = useAppI18n();
-  const [baseUrl, setBaseUrl] = useState('http://localhost:3000');
+  const [baseUrl, setBaseUrl] = useState('');
   const [showWifi, setShowWifi] = useState(true);
   const [accentColor, setAccentColor] = useState('#10b981');
 
@@ -35,7 +35,7 @@ export default function DashboardQrStudioPage() {
     }
   }, [activeShop]);
 
-  if (!activeShop) {
+  if (!activeShop || !baseUrl) {
     return (
       <div
         role="status"

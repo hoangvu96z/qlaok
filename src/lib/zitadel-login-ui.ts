@@ -476,16 +476,18 @@ function getConfig(origin: string): ZitadelLoginUiConfig {
       : undefined;
   const webClientId = getZitadelClientId();
   const mobileClientId = getZitadelMobileClientId();
+  const issuerUrl = getZitadelIssuerUrl();
   if (
     !serviceToken ||
     isPlaceholderOidcClientId(serviceToken) ||
     !webClientId ||
-    !mobileClientId
+    !mobileClientId ||
+    !issuerUrl
   ) {
     throw new ZitadelLoginUiError('LOGIN_SERVICE_NOT_CONFIGURED', 503);
   }
   return {
-    issuerUrl: getZitadelIssuerUrl(),
+    issuerUrl,
     serviceToken,
     organizationId,
     webClientId,
@@ -1971,7 +1973,7 @@ function resolvePasswordResetQlaokOrigin(
 }
 
 export function buildZitadelPasswordResetUrlTemplate(
-  origin = 'https://qlaok.vunph.click',
+  origin = '',
   config?: Pick<ZitadelLoginUiConfig, 'issuerUrl' | 'webRedirectUri'>
 ): string {
   const resolvedOrigin = resolvePasswordResetQlaokOrigin(origin, config);
@@ -1999,7 +2001,7 @@ export function buildQlaokPasswordResetUrl(params: {
     throw new ZitadelLoginUiError('ZITADEL_BAD_RESPONSE', 503);
   }
   const resolvedOrigin = resolvePasswordResetQlaokOrigin(
-    params.origin || 'https://qlaok.vunph.click',
+    params.origin || '',
     params.config
   );
   const query = new URLSearchParams({

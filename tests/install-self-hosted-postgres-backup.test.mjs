@@ -29,7 +29,7 @@ function withFixture(run) {
   );
   fs.writeFileSync(
     path.join(paths.appRoot, 'ops/systemd/qlaok-postgres-backup.service'),
-    '[Service]\nUser=postgres\n'
+    '[Service]\nUser=postgres\nWorkingDirectory=@QLAOK_APP_ROOT@\nExecStart=/usr/bin/node @QLAOK_APP_ROOT@/scripts/backup-self-hosted-postgres.mjs\n'
   );
   fs.writeFileSync(
     path.join(paths.appRoot, 'ops/systemd/qlaok-postgres-backup.timer'),
@@ -135,6 +135,7 @@ test('installer creates a private config, enables the timer, and takes only one 
     const configPath = path.join(paths.configDir, 'postgres-backup.env');
     const markerPath = path.join(paths.stateDir, 'postgres-backup-initial-verified-v1');
     const servicePath = path.join(paths.systemdDir, 'qlaok-postgres-backup.service');
+    assert.match(fs.readFileSync(servicePath, 'utf8'), new RegExp(`WorkingDirectory=${paths.appRoot}`));
     const timerPath = path.join(paths.systemdDir, 'qlaok-postgres-backup.timer');
     const systemctlCalls = runner.calls
       .filter((call) => call.command === 'systemctl')
@@ -465,7 +466,7 @@ test('failed initial backup leaves no verified marker, and deploy runs installer
   assert.match(workflow, /^\s+command_timeout: 40m$/m);
   const deployScript = workflow.slice(workflow.indexOf('script: |'));
   const installerCall = deployScript.indexOf(
-    'sudo -n /usr/bin/node /var/www/qlaok.vunph.click/scripts/install-self-hosted-postgres-backup.mjs'
+    'sudo -n /usr/bin/node "$PWD/scripts/install-self-hosted-postgres-backup.mjs"'
   );
   const migrationsCall = deployScript.indexOf('node scripts/migrate-self-hosted.mjs');
   assert.match(deployScript, /set -eu/);

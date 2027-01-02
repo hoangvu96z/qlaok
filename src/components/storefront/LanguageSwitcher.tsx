@@ -11,6 +11,7 @@ interface LanguageSwitcherProps {
   supportedLangs?: SupportedLocale[];
   onChange: (locale: SupportedLocale) => void;
   compact?: boolean;
+  persistPreference?: boolean;
 }
 
 export function LanguageSwitcher({
@@ -18,6 +19,7 @@ export function LanguageSwitcher({
   supportedLangs = ALL_LOCALES,
   onChange,
   compact = false,
+  persistPreference = true,
 }: LanguageSwitcherProps) {
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -54,8 +56,12 @@ export function LanguageSwitcher({
   }, [open]);
 
   const handleSelect = (loc: SupportedLocale) => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('qlaok_lang', loc);
+    if (persistPreference && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('qlaok_lang', loc);
+      } catch {
+        // ignore storage failures
+      }
     }
     onChange(loc);
     setOpen(false);

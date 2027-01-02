@@ -1,6 +1,132 @@
 import { type AppLocale, bilingualText } from '@/lib/app-i18n';
+import { getFallbackDashboardHref } from '@/lib/dashboard-nav';
 import { formatPlanLimitError } from '@/lib/plan-limits';
-import type { BusinessVertical, I18nText } from '@/types/qlaok';
+import type {
+  BusinessVertical,
+  I18nText,
+  Profile,
+  ShopMembership,
+} from '@/types/qlaok';
+
+/**
+ * Client-safe mirror of server `isStaffSessionUser` (`src/lib/server-auth.ts`)
+ * and `POST /api/shops` `FORBIDDEN_STAFF_SHOP_CREATE` guard.
+ * Shop-scoped staff accounts (or accounts with cashier/staff role) are
+ * forbidden from creating stores on the server.
+ */
+export function isStaffAccountForbiddenFromShopCreation(
+  profile?: Pick<Profile, 'id' | 'role' | 'account_type' | 'shop_id'> | null
+): boolean {
+  if (!profile) return false;
+  const id = typeof profile.id === 'string' ? profile.id.trim() : '';
+  return (
+    profile.role === 'cashier' ||
+    profile.role === 'staff' ||
+    profile.account_type === 'staff' ||
+    Boolean(profile.shop_id) ||
+    id.startsWith('staff-acct-')
+  );
+}
+
+export type OnboardingAccessState =
+  | {
+      kind: 'staff_blocked';
+      canCreateShop: false;
+      workspaceHref: string | null;
+      shopName: string | null;
+      loadError: boolean;
+    }
+  | {
+      kind: 'existing_shops';
+      canCreateShop: true;
+      owned: number;
+      member: number;
+      workspaceHref: string;
+    }
+  | {
+      kind: 'wizard';
+      canCreateShop: true;
+    };
+
+/**
+ * Resolves what `/onboarding` should display based on the authoritative profile,
+ * accessible shops, and shop memberships.
+ *
+ * Invariants:
+ * - Staff accounts forbidden from creating stores NEVER enter the wizard and
+ *   are NEVER offered `Tạo cửa hàng riêng` / `Tạo thêm chi nhánh`, even when
+ *   `?intent=new_branch` is present, `shops` is empty, or `/api/shops` fails.
+ * - Workspace destinations derive strictly from server-loaded memberships.
+ */
+export function resolveOnboardingAccessState(params: {
+  profile?: Pick<Profile, 'id' | 'role' | 'account_type' | 'shop_id'> | null;
+  shops?: Array<{ id: string; owner_id?: string; name?: string }> | null;
+  memberships?: Record<string, ShopMembership> | null;
+  wantsNewBranch?: boolean;
+  loadError?: boolean;
+}): OnboardingAccessState {
+  const {
+    profile,
+    shops: rawShops,
+    memberships,
+    wantsNewBranch = false,
+    loadError = false,
+  } = params;
+  const shops = Array.isArray(rawShops) ? rawShops : [];
+
+  const resolveMemberWorkspaceHref = (): string | null => {
+    if (memberships && typeof memberships === 'object') {
+      for (const shop of shops) {
+        const mem = memberships[shop.id];
+        if (mem?.is_active) {
+          const href = getFallbackDashboardHref(mem);
+          if (href) return href;
+        }
+      }
+      for (const mem of Object.values(memberships)) {
+        if (mem?.is_active) {
+          const href = getFallbackDashboardHref(mem);
+          if (href) return href;
+        }
+      }
+    }
+    return null;
+  };
+
+  if (isStaffAccountForbiddenFromShopCreation(profile)) {
+    const memberHref = resolveMemberWorkspaceHref();
+    const fallbackHref =
+      memberHref ||
+      (loadError && profile?.shop_id ? '/dashboard/orders' : null);
+    return {
+      kind: 'staff_blocked',
+      canCreateShop: false,
+      workspaceHref: fallbackHref,
+      shopName: shops[0]?.name?.trim() || null,
+      loadError: Boolean(loadError),
+    };
+  }
+
+  if (loadError) {
+    return { kind: 'wizard', canCreateShop: true };
+  }
+
+  const profileId = profile?.id || '';
+  const owned = shops.filter((s) => s.owner_id === profileId).length;
+  const member = shops.length - owned;
+  if (shops.length > 0 && !(wantsNewBranch && owned > 0)) {
+    return {
+      kind: 'existing_shops',
+      canCreateShop: true,
+      owned,
+      member,
+      workspaceHref:
+        owned > 0 ? '/dashboard' : resolveMemberWorkspaceHref() || '/dashboard/orders',
+    };
+  }
+
+  return { kind: 'wizard', canCreateShop: true };
+}
 
 export interface OnboardingDraftShop {
   id: string;

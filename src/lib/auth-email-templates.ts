@@ -15,7 +15,7 @@ export interface RenderedAuthEmail {
   actionUrl?: string;
 }
 
-const DEFAULT_QLAOK_ORIGIN = 'https://qlaok.vunph.click';
+const DEFAULT_QLAOK_ORIGIN = '';
 const EMAIL_CODE_SAFE_REGEX = /^[A-Za-z0-9_-]{4,128}$/;
 
 export function normalizeAuthEmailLocale(lang?: unknown): AuthEmailLocale {
@@ -100,7 +100,8 @@ export function resolveTrustedQlaokEmailOrigin(
   }
 
   if (nodeEnv === 'production') {
-    return configuredWebOrigin || DEFAULT_QLAOK_ORIGIN;
+    if (!configuredWebOrigin) throw new Error('AUTH_EMAIL_ORIGIN_NOT_CONFIGURED');
+    return configuredWebOrigin;
   }
 
   const trimmed = String(rawOrigin || '').trim();
@@ -126,7 +127,8 @@ export function resolveTrustedQlaokEmailOrigin(
     }
   }
 
-  return configuredWebOrigin || DEFAULT_QLAOK_ORIGIN;
+  if (!configuredWebOrigin) throw new Error('AUTH_EMAIL_ORIGIN_NOT_CONFIGURED');
+  return configuredWebOrigin;
 }
 
 export function assertTrustedQlaokEmailUrl(
@@ -175,7 +177,8 @@ function renderEmailFrame(
   subject: string,
   preheader: string,
   body: string,
-  locale: AuthEmailLocale
+  locale: AuthEmailLocale,
+  trustedOrigin: string
 ): string {
   return `<!DOCTYPE html>
 <html lang="${locale}">
@@ -189,7 +192,7 @@ function renderEmailFrame(
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:32px 16px;">
     <tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
       <tr><td style="background:#0f172a;padding:24px 32px;border-bottom:3px solid #10b981;">
-        <img src="https://qlaok.vunph.click/brand/icon-192.png" width="48" height="48" alt="Qlaok" style="display:inline-block;vertical-align:middle;border:0;border-radius:12px;" />
+        <img src="${escapeAuthEmailHtml(`${trustedOrigin}/brand/icon-192.png`)}" width="48" height="48" alt="Qlaok" style="display:inline-block;vertical-align:middle;border:0;border-radius:12px;" />
         <span style="display:inline-block;vertical-align:middle;margin-left:12px;font-size:20px;font-weight:800;color:#fff;">Qlaok <span style="color:#10b981;">— Quét Là OK</span></span>
       </td></tr>
       <tr><td style="padding:32px;font-size:15px;line-height:1.6;color:#334155;">${body}</td></tr>
@@ -255,7 +258,7 @@ export function renderRegistrationVerificationEmail(params: {
       <div style="font-family:monospace;font-size:32px;font-weight:800;letter-spacing:0.2em;color:#0f172a;">${escapedCode}</div>
     </div>
     <p lang="vi" style="font-size:13px;color:#64748b;">Không chia sẻ mã này với bất kỳ ai. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.</p>
-    <p lang="en" style="font-size:13px;color:#64748b;">Do not share this code with anyone. If you did not make this request, please ignore this email.</p>`, locale);
+    <p lang="en" style="font-size:13px;color:#64748b;">Do not share this code with anyone. If you did not make this request, please ignore this email.</p>`, locale, trustedOrigin);
   const text = [
     'Qlaok — Quét Là OK', heading, '',
     `Xin chào ${displayName},`, introVi,
@@ -315,7 +318,7 @@ export function renderPasswordResetEmail(params: {
       <a href="${escapedResetUrl}" style="color:#059669;text-decoration:underline;word-break:break-all;">${escapedResetUrl}</a>
     </div>
     <p lang="vi" style="font-size:13px;color:#64748b;">Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này. Đừng chia sẻ liên kết với bất kỳ ai.</p>
-    <p lang="en" style="font-size:13px;color:#64748b;">If you did not request a password reset, please ignore this email. Do not share this link with anyone.</p>`, locale);
+    <p lang="en" style="font-size:13px;color:#64748b;">If you did not request a password reset, please ignore this email. Do not share this link with anyone.</p>`, locale, trustedOrigin);
   const text = [
     'Qlaok — Quét Là OK', 'Đặt lại mật khẩu / Reset your password', '',
     `Xin chào ${displayName},`,

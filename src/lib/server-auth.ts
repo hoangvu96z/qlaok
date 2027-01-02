@@ -947,6 +947,12 @@ export async function getRequestShopMembership(
       shopId,
       sessionVersion: user.sv,
     });
+    if (staffCheck.failureReason === 'unavailable') {
+      return { user, membership: null, errorResponse: staffSessionUnavailableResponse() };
+    }
+    if (staffCheck.failureReason === 'revoked') {
+      return { user, membership: null, errorResponse: staffSessionRevokedResponse() };
+    }
     return {
       user,
       membership: staffCheck.active ? staffCheck.membership : null,
@@ -960,6 +966,20 @@ export async function getRequestShopMembership(
     shopOwnerId: shop?.owner_id ?? null,
   });
   return { user, membership };
+}
+
+function staffSessionRevokedResponse(): NextResponse {
+  return NextResponse.json(
+    { error: 'Phiên nhân viên đã bị thu hồi. Vui lòng đăng nhập lại.', code: 'STAFF_SESSION_REVOKED' },
+    { status: 403 }
+  );
+}
+
+export function staffSessionUnavailableResponse(): NextResponse {
+  return NextResponse.json(
+    { error: 'Không thể xác minh phiên nhân viên. Vui lòng thử lại.', code: 'STAFF_SESSION_UNAVAILABLE' },
+    { status: 503 }
+  );
 }
 
 export async function requireShopPermission(
@@ -1021,6 +1041,12 @@ export async function requireShopPermission(
       shopId,
       sessionVersion: user.sv,
     });
+    if (staffCheck.failureReason === 'unavailable') {
+      return { errorResponse: staffSessionUnavailableResponse() };
+    }
+    if (staffCheck.failureReason === 'revoked') {
+      return { errorResponse: staffSessionRevokedResponse() };
+    }
     membership = staffCheck.active ? staffCheck.membership : null;
   } else {
     membership = await resolveUserShopMembership({

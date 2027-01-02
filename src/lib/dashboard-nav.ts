@@ -146,3 +146,89 @@ export function shouldDashboardShellSyncOrders(
 ): boolean {
   return !isOrdersDashboardRoute(pathname);
 }
+
+/**
+ * Resolves the authoritative server-scoped membership for the active shop on
+ * `/dashboard/orders`. Fails closed to `null` when session is expired, shop ID
+ * is missing, or neither server snapshot matches the active shop.
+ */
+export function resolveEffectiveCounterMembership(params: {
+  activeShopId: string | null | undefined;
+  ordersMembership: ShopMembership | null | undefined;
+  dashboardMembership: ShopMembership | null | undefined;
+  membershipsLoaded: boolean;
+  sessionExpired: boolean;
+}): ShopMembership | null {
+  const shopId = (params.activeShopId || '').trim();
+  if (!shopId || params.sessionExpired) {
+    return null;
+  }
+  if (params.ordersMembership && params.ordersMembership.shop_id === shopId) {
+    return params.ordersMembership;
+  }
+  if (
+    params.membershipsLoaded &&
+    params.dashboardMembership &&
+    params.dashboardMembership.shop_id === shopId
+  ) {
+    return params.dashboardMembership;
+  }
+  return null;
+}
+
+export interface CounterRevenueCardDisplay {
+  state: 'visible' | 'locked' | 'pending';
+  valueText: string;
+  subtitle: string;
+}
+
+/**
+ * Computes the Counter/POS today's revenue KPI card display strictly from the
+ * authoritative `reports.view` permission. Never broadens access to roles
+ * without `reports.view` (e.g. default cashier or staff) and never shows
+ * revenue while membership is loading or session is expired.
+ */
+export function resolveCounterRevenueCardState(params: {
+  membership: MembershipLike | null | undefined;
+  hasAuthoritativeOrdersSnapshot: boolean;
+  todayRevenueFormatted: string;
+  tx: (vi: string, en: string) => string;
+}): CounterRevenueCardDisplay {
+  const canViewReports = membershipHasPermission(
+    params.membership,
+    'reports.view'
+  );
+  if (canViewReports) {
+    return {
+      state: 'visible',
+      valueText: params.hasAuthoritativeOrdersSnapshot
+        ? params.todayRevenueFormatted
+        : '—',
+      subtitle: params.tx(
+        'Chỉ tính đơn đã xác nhận thu tiền',
+        'Includes confirmed paid orders only'
+      ),
+    };
+  }
+  if (params.membership) {
+    return {
+      state: 'locked',
+      valueText: params.tx(
+        '🔒 Cần quyền xem báo cáo',
+        '🔒 Reports permission required'
+      ),
+      subtitle: params.tx(
+        'Chỉ hiển thị khi tài khoản được cấp quyền Xem báo cáo',
+        'Visible only with View Reports permission'
+      ),
+    };
+  }
+  return {
+    state: 'pending',
+    valueText: '—',
+    subtitle: params.tx(
+      'Chỉ tính đơn đã xác nhận thu tiền',
+      'Includes confirmed paid orders only'
+    ),
+  };
+}

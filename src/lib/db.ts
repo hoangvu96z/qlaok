@@ -465,10 +465,65 @@ function hydrateShopWithSeedDefaults(rawShop: Shop): Shop {
   };
 }
 
+async function resolveAuthoritativeShopPlans(
+  sb: ReturnType<typeof getSupabaseDbClient>,
+  shops: Shop[],
+  knownOwnerPlans: Map<string, PlanTier> = new Map()
+): Promise<Record<string, PlanTier>> {
+  const missingOwnerIds = Array.from(
+    new Set(
+      shops
+        .map((s) => (typeof s.owner_id === 'string' ? s.owner_id.trim() : ''))
+        .filter((id) => Boolean(id) && !knownOwnerPlans.has(id))
+    )
+  );
+  if (missingOwnerIds.length > 0) {
+    try {
+      const profilesQuery = sb
+        .from('profiles')
+        .select('id, plan, plan_expires_at');
+      if (typeof (profilesQuery as { in?: unknown }).in === 'function') {
+        const { data: ownerRows, error: ownerRowsErr } = await profilesQuery.in(
+          'id',
+          missingOwnerIds
+        );
+        if (!ownerRowsErr && Array.isArray(ownerRows)) {
+          for (const row of ownerRows as Array<{
+            id?: unknown;
+            plan?: unknown;
+            plan_expires_at?: unknown;
+          }>) {
+            if (typeof row.id === 'string' && row.id.trim()) {
+              knownOwnerPlans.set(
+                row.id.trim(),
+                getEffectivePlanTier(row.plan, row.plan_expires_at)
+              );
+            }
+          }
+        }
+      }
+    } catch {
+      // Fail closed: omit unresolved shop plans rather than fabricating a tier
+    }
+  }
+
+  const shopPlans: Record<string, PlanTier> = {};
+  for (const shop of shops) {
+    const shopOwnerId =
+      typeof shop.owner_id === 'string' ? shop.owner_id.trim() : '';
+    const resolved = shopOwnerId ? knownOwnerPlans.get(shopOwnerId) : undefined;
+    if (resolved) {
+      shopPlans[shop.id] = resolved;
+    }
+  }
+  return shopPlans;
+}
+
 export async function dbGetAllShopsAndProfile(ownerId?: string): Promise<{
   shops: Shop[];
   profile: Profile;
   memberships?: Record<string, ShopMembership>;
+  shopPlans?: Record<string, PlanTier>;
   source: 'supabase';
 }> {
   if (!testDbClientOverride && !isSupabaseConfigured()) {
@@ -554,8 +609,19 @@ export async function dbGetAllShopsAndProfile(ownerId?: string): Promise<{
           };
 
       const resolvedProfile = ownerProfile || fallbackProfile;
+      const resolvedShops = Array.from(shopMap.values());
+      const seedEffectivePlan = getEffectivePlanTier(
+        SEED_PROFILE.plan,
+        SEED_PROFILE.plan_expires_at
+      );
+      const shopPlans: Record<string, PlanTier> = {};
+      for (const shop of resolvedShops) {
+        if (shop.owner_id === SEED_PROFILE.id) {
+          shopPlans[shop.id] = seedEffectivePlan;
+        }
+      }
       return {
-        shops: Array.from(shopMap.values()),
+        shops: resolvedShops,
         profile: {
           ...resolvedProfile,
           plan: getEffectivePlanTier(
@@ -564,19 +630,29 @@ export async function dbGetAllShopsAndProfile(ownerId?: string): Promise<{
           ),
         },
         memberships: membershipsMap,
+        shopPlans,
         source: 'supabase',
       };
     }
 
+    const seedEffectivePlan = getEffectivePlanTier(
+      SEED_PROFILE.plan,
+      SEED_PROFILE.plan_expires_at
+    );
+    const hydratedSeedShops = SEED_SHOPS.map(hydrateShopWithSeedDefaults);
+    const seedShopPlans: Record<string, PlanTier> = {};
+    for (const shop of hydratedSeedShops) {
+      if (shop.owner_id === SEED_PROFILE.id) {
+        seedShopPlans[shop.id] = seedEffectivePlan;
+      }
+    }
     return {
-      shops: SEED_SHOPS.map(hydrateShopWithSeedDefaults),
+      shops: hydratedSeedShops,
       profile: {
         ...SEED_PROFILE,
-        plan: getEffectivePlanTier(
-          SEED_PROFILE.plan,
-          SEED_PROFILE.plan_expires_at
-        ),
+        plan: seedEffectivePlan,
       },
+      shopPlans: seedShopPlans,
       source: 'supabase',
     };
   }
@@ -701,8 +777,22 @@ export async function dbGetAllShopsAndProfile(ownerId?: string): Promise<{
         };
 
     const resolvedProfile = (ownerProfile as Profile) || fallbackProfile;
+    const resolvedShops = Array.from(shopMap.values());
+    const knownOwnerPlans = new Map<string, PlanTier>();
+    if (ownerProfile) {
+      const persistedOwner = ownerProfile as Profile;
+      knownOwnerPlans.set(
+        ownerId,
+        getEffectivePlanTier(persistedOwner.plan, persistedOwner.plan_expires_at)
+      );
+    }
+    const shopPlans = await resolveAuthoritativeShopPlans(
+      sb,
+      resolvedShops,
+      knownOwnerPlans
+    );
     return {
-      shops: Array.from(shopMap.values()),
+      shops: resolvedShops,
       profile: {
         ...resolvedProfile,
         plan: getEffectivePlanTier(
@@ -711,6 +801,7 @@ export async function dbGetAllShopsAndProfile(ownerId?: string): Promise<{
         ),
       },
       memberships: membershipsMap,
+      shopPlans,
       source: 'supabase',
     };
   }
@@ -726,8 +817,15 @@ export async function dbGetAllShopsAndProfile(ownerId?: string): Promise<{
   }
 
   const fallbackResolvedProfile = (profiles?.[0] as Profile) || SEED_PROFILE;
+  const hydratedAllShops = ((shops || []) as Shop[]).map(
+    hydrateShopWithSeedDefaults
+  );
+  const allShopPlans = await resolveAuthoritativeShopPlans(
+    sb,
+    hydratedAllShops
+  );
   return {
-    shops: ((shops || []) as Shop[]).map(hydrateShopWithSeedDefaults),
+    shops: hydratedAllShops,
     profile: {
       ...fallbackResolvedProfile,
       plan: getEffectivePlanTier(
@@ -735,6 +833,7 @@ export async function dbGetAllShopsAndProfile(ownerId?: string): Promise<{
         fallbackResolvedProfile.plan_expires_at
       ),
     },
+    shopPlans: allShopPlans,
     source: 'supabase',
   };
 }
@@ -797,10 +896,18 @@ async function queryShopSlugAliasOwner(
         };
       };
       const eqChain = tableRef?.select?.('slug, shop_id')?.eq?.('slug', normalized);
-      const fetchFn = eqChain?.maybeSingle ?? eqChain?.single;
+      const usesMaybeSingle = typeof eqChain?.maybeSingle === 'function';
+      const fetchFn = usesMaybeSingle ? eqChain?.maybeSingle : eqChain?.single;
       if (typeof fetchFn === 'function') {
         const res = await fetchFn.call(eqChain);
-        if (res?.error) {
+        if (
+          res?.error &&
+          !(
+            !usesMaybeSingle &&
+            'code' in res.error &&
+            (res.error as { code?: unknown }).code === 'PGRST116'
+          )
+        ) {
           if (!isIgnorableSlugAliasTableError(res.error)) {
             throw new Error(String(res.error.message || 'SLUG_ALIAS_LOOKUP_FAILED'));
           }
@@ -933,28 +1040,17 @@ export async function dbGetShopSlugAliases(
   return Array.from(merged.values());
 }
 
-export async function dbGetStorefrontBundle(
-  slug: string,
-  options?: {
-    allowUnpublished?: boolean;
-    allowedUnpublishedShopIds?: string[];
-    includePosts?: boolean;
-  }
-) {
-  const { dbGetPublicShopTables } = await import('@/lib/shop-tables');
-  const shouldIncludePosts = options?.includePosts !== false;
+/**
+ * Resolves a shop by canonical slug first, falling back to `shop_slug_aliases`.
+ * Returns `null` ONLY when the lookup succeeds and proves no matching shop exists.
+ * Propagates lookup errors when the database/PostgREST backend is unavailable.
+ * Does NOT filter by `is_published`; callers decide visibility.
+ */
+export async function dbFindStorefrontShopBySlug(
+  slug: string
+): Promise<Shop | null> {
   const normalizedSlug = normalizeShopSlugValue(slug);
   if (!normalizedSlug) return null;
-
-  const allowedShopIds = new Set(
-    (options?.allowedUnpublishedShopIds || [])
-      .map((id) => (id ?? '').trim())
-      .filter(Boolean)
-  );
-  const canViewShop = (candidate: { id: string; is_published?: boolean | null }) =>
-    candidate.is_published !== false ||
-    Boolean(options?.allowUnpublished) ||
-    allowedShopIds.has(candidate.id);
 
   if (!testDbClientOverride && !isSupabaseConfigured()) {
     let seedShop = SEED_SHOPS.find(
@@ -966,30 +1062,13 @@ export async function dbGetStorefrontBundle(
         seedShop = SEED_SHOPS.find((s) => s.id === aliasedShopId);
       }
     }
-    if (!seedShop) return null;
-    if (!canViewShop(seedShop)) {
-      return null;
-    }
-    const shop = hydrateShopWithSeedDefaults(seedShop);
-    const categories = SEED_CATEGORIES.filter(
-      (c) => c.shop_id === shop.id && c.is_active
-    );
-    const items = SEED_ITEMS.filter((i) => i.shop_id === shop.id);
-    const posts = shouldIncludePosts
-      ? SEED_POSTS.filter((p) => p.shop_id === shop.id && p.is_active)
-      : [];
-    const tables = await dbGetPublicShopTables(shop.id);
-    return {
-      shop,
-      categories,
-      items: enrichItemsWithInventory(items),
-      posts,
-      tables,
-      ownerPlan: 'premium' as PlanTier,
-    };
+    return seedShop ? hydrateShopWithSeedDefaults(seedShop) : null;
   }
 
-  await ensureSupabaseReadyAndSeeded();
+  const readiness = await ensureSupabaseReadyAndSeeded();
+  if (!readiness.ready) {
+    throw new Error('STOREFRONT_SHOP_LOOKUP_FAILED');
+  }
   const sb = getSupabaseDbClient();
 
   // 1. Canonical lookup first (never let an alias shadow a current canonical slug)
@@ -1032,11 +1111,60 @@ export async function dbGetStorefrontBundle(
     }
   }
 
-  if (!rawShop) return null;
-  if (!canViewShop(rawShop)) {
+  return rawShop ? hydrateShopWithSeedDefaults(rawShop as Shop) : null;
+}
+
+export async function dbGetStorefrontBundle(
+  slug: string,
+  options?: {
+    allowUnpublished?: boolean;
+    allowedUnpublishedShopIds?: string[];
+    includePosts?: boolean;
+  }
+) {
+  const { dbGetPublicShopTables } = await import('@/lib/shop-tables');
+  const shouldIncludePosts = options?.includePosts !== false;
+  const normalizedSlug = normalizeShopSlugValue(slug);
+  if (!normalizedSlug) return null;
+
+  const allowedShopIds = new Set(
+    (options?.allowedUnpublishedShopIds || [])
+      .map((id) => (id ?? '').trim())
+      .filter(Boolean)
+  );
+  const canViewShop = (candidate: { id: string; is_published?: boolean | null }) =>
+    candidate.is_published !== false ||
+    Boolean(options?.allowUnpublished) ||
+    allowedShopIds.has(candidate.id);
+
+  if (!testDbClientOverride && !isSupabaseConfigured()) {
+    const shop = await dbFindStorefrontShopBySlug(normalizedSlug);
+    if (!shop || !canViewShop(shop)) {
+      return null;
+    }
+    const categories = SEED_CATEGORIES.filter(
+      (c) => c.shop_id === shop.id && c.is_active
+    );
+    const items = SEED_ITEMS.filter((i) => i.shop_id === shop.id);
+    const posts = shouldIncludePosts
+      ? SEED_POSTS.filter((p) => p.shop_id === shop.id && p.is_active)
+      : [];
+    const tables = await dbGetPublicShopTables(shop.id);
+    return {
+      shop,
+      categories,
+      items: enrichItemsWithInventory(items),
+      posts,
+      tables,
+      ownerPlan: 'premium' as PlanTier,
+    };
+  }
+
+  const shop = await dbFindStorefrontShopBySlug(normalizedSlug);
+  if (!shop || !canViewShop(shop)) {
     return null;
   }
-  const shop = hydrateShopWithSeedDefaults(rawShop as Shop);
+  const sb = getSupabaseDbClient();
 
   const [
     { data: categories },

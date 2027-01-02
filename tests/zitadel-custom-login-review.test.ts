@@ -2518,7 +2518,7 @@ test('SMTP configuration and transport fail closed without exposing secrets', as
   assert.equal(smtpConfig.secure, true);
   assert.equal(smtpConfig.timeoutMs, 8000);
   assert.equal(smtpConfig.from, '"Qlaok Auth" <no-reply@qlaok.vunph.click>');
-  const rendered = renderRegistrationVerificationEmail({ email: 'owner@example.test', verificationCode: '778899' });
+  const rendered = renderRegistrationVerificationEmail({ email: 'owner@example.test', verificationCode: '778899', origin: 'https://qlaok.example.test' });
   const observed: Array<{ to: string; from: string }> = [];
   let closed = 0;
   await sendAuthEmail({

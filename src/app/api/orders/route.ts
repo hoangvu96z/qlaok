@@ -11,10 +11,12 @@ import {
   dbGetOrderByShopIdempotencyKey,
   dbGetShopActiveKitchenOrders,
   dbGetShopOrders,
+  dbGetShopOrdersForReportSnapshot,
   dbGetTableBill,
   dbRecordOrderPrint,
   dbSettleTableBill,
   dbUpdateOrderStatus,
+  dbUpdateOrderStatusWithOutcome,
   isReservedAssistedOrderIdempotencyKey,
   isReservedPosWebIdempotencyKey,
   quoteOrderPricing,
@@ -39,7 +41,6 @@ import {
   requireAuthenticatedUser,
   requireShopPermission,
 } from '@/lib/server-auth';
-import { hasBusinessStateChanged } from '@/lib/audit-replay';
 import { hasShopPermission } from '@/lib/shop-permissions';
 import { dbResolveOrderTableIdentity } from '@/lib/shop-tables';
 import { isTakeawayTableLabel } from '@/lib/table-helpers';
@@ -400,6 +401,25 @@ export async function GET(req: Request) {
       });
     }
 
+    // Reports need complete history; never return a silently truncated dataset.
+    if (view === 'reports') {
+      const auth = await requireShopPermission(req, shopId, ['orders.view', 'reports.view']);
+      if (auth.errorResponse) return auth.errorResponse;
+      let orders: ShopOrder[];
+      try {
+        orders = await dbGetShopOrdersForReportSnapshot(shopId);
+      } catch (error) {
+        if (error instanceof Error && error.message === 'REPORT_ORDER_SNAPSHOT_CAP_EXCEEDED') {
+          return NextResponse.json({
+            error: 'Lịch sử vượt quá 100.000 đơn, không thể tải đầy đủ báo cáo. Vui lòng liên hệ hỗ trợ.',
+            code: 'REPORT_ORDER_SNAPSHOT_CAP_EXCEEDED',
+          }, { status: 422 });
+        }
+        throw error;
+      }
+      return NextResponse.json({ orders, membership: auth.membership });
+    }
+
     // Listing orders for a shop requires 'orders.view' permission
     const auth = await requireShopPermission(req, shopId, 'orders.view');
     if (auth.errorResponse) return auth.errorResponse;
@@ -561,6 +581,43 @@ export async function POST(req: Request) {
         bodyPaymentIdempotencyKey ||
         req.headers.get('x-idempotency-key')?.trim() ||
         undefined;
+      const rawExpectedTotal = body.expected_total ?? body.expectedTotal;
+      let expectedTotal: number | undefined;
+      if (rawExpectedTotal !== undefined && rawExpectedTotal !== null && rawExpectedTotal !== '') {
+        const parsedExpectedTotal = Number(rawExpectedTotal);
+        if (!Number.isFinite(parsedExpectedTotal) || parsedExpectedTotal < 0) {
+          return NextResponse.json(
+            {
+              error: 'INVALID_EXPECTED_TOTAL: Tổng tiền kỳ vọng không hợp lệ.',
+              code: 'INVALID_EXPECTED_TOTAL',
+            },
+            { status: 400 }
+          );
+        }
+        expectedTotal = parsedExpectedTotal;
+      }
+
+      const rawExpectedBillVersion =
+        body.expected_bill_version ?? body.expectedBillVersion;
+      let expectedBillVersion: number | undefined;
+      if (
+        rawExpectedBillVersion !== undefined &&
+        rawExpectedBillVersion !== null &&
+        rawExpectedBillVersion !== ''
+      ) {
+        const parsedVersion = Number(rawExpectedBillVersion);
+        if (!Number.isInteger(parsedVersion) || parsedVersion < 1) {
+          return NextResponse.json(
+            {
+              error: 'INVALID_EXPECTED_BILL_VERSION: Phiên bản bill kỳ vọng không hợp lệ.',
+              code: 'INVALID_EXPECTED_BILL_VERSION',
+            },
+            { status: 400 }
+          );
+        }
+        expectedBillVersion = parsedVersion;
+      }
+
       const tableBill = await dbSettleTableBill({
         shop_id: shopId,
         table_id: body.table_id ?? body.tableId,
@@ -570,6 +627,8 @@ export async function POST(req: Request) {
         payment_idempotency_key: paymentIdempotencyKey,
         paid_by: auth.user.sub,
         markCompleted: Boolean(body.markCompleted),
+        expected_total: expectedTotal,
+        expected_bill_version: expectedBillVersion,
       });
 
       await recordOrderAuditLog({
@@ -1237,6 +1296,8 @@ export async function POST(req: Request) {
     const status =
       code === 'SHOP_CLOSED' ||
       code === 'PRICE_CHANGED' ||
+      code === 'CONCURRENT_ORDER_UPDATE' ||
+      code === 'DUPLICATE_PAYMENT_IDEMPOTENCY_KEY' ||
       code === 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH' ||
       code === 'IDEMPOTENCY_KEY_SOURCE_MISMATCH'
         ? 409
@@ -1382,6 +1443,35 @@ export async function PATCH(req: Request) {
         );
       }
 
+      const isExactGuestCancelIntent =
+        status === 'cancelled' &&
+        resolvedWorkflowStepId === undefined &&
+        payment_method === undefined &&
+        payment_status === undefined &&
+        payment_idempotency_key === undefined &&
+        refund_reason === undefined &&
+        (body as { refundReason?: unknown }).refundReason === undefined &&
+        cancelled_reason === undefined &&
+        restock_items === undefined &&
+        resolvedTableId === undefined &&
+        resolvedTableCode === undefined &&
+        table_label === undefined &&
+        table_qr_sig === undefined &&
+        tableQrSig === undefined &&
+        sig === undefined &&
+        customer_note === undefined &&
+        items === undefined &&
+        discount_amount === undefined &&
+        apply_shop_promotions === undefined &&
+        expected_bill_version === undefined &&
+        (body as { expected_total?: unknown }).expected_total === undefined;
+
+      if (isExactGuestCancelIntent && existingOrder.status === 'cancelled' && existingOrder.payment_status === 'unpaid') {
+        return NextResponse.json({
+          order: sanitizeCustomerOrderView(existingOrder),
+        });
+      }
+
       if (
         existingOrder.status !== 'new' ||
         existingOrder.payment_status !== 'unpaid'
@@ -1427,7 +1517,9 @@ export async function PATCH(req: Request) {
         );
       }
 
-      const updatedByCustomer = await dbUpdateOrderStatus(resolvedOrderId, {
+      let updatedByCustomer: Awaited<ReturnType<typeof dbUpdateOrderStatus>>;
+      try {
+        updatedByCustomer = await dbUpdateOrderStatus(resolvedOrderId, {
         status: status === 'cancelled' ? 'cancelled' : undefined,
         table_id: resolvedTableId,
         table_code: resolvedTableCode,
@@ -1439,7 +1531,20 @@ export async function PATCH(req: Request) {
         canApplyDiscount: false,
         require_new_unpaid: true,
         expected_total: Array.isArray(items) ? body.expected_total : undefined,
-      });
+        });
+      } catch (error) {
+        // Another worker may have committed this same cancellation after the
+        // initial read. Only replay after a recognized conflict and a fresh,
+        // authorized read of the cancelled, unpaid order; never repeat audit or stock writes.
+        if (isExactGuestCancelIntent && error instanceof Error && /ORDER_ALREADY_PAID/.test(error.message)) {
+          const currentOrder = await dbGetOrderById(resolvedOrderId);
+          if (currentOrder?.status === 'cancelled' && currentOrder.payment_status === 'unpaid' &&
+              isValidTrackingTokenMatch(resolvedTrackingToken, currentOrder.tracking_token)) {
+            return NextResponse.json({ order: sanitizeCustomerOrderView(currentOrder) });
+          }
+        }
+        throw error;
+      }
 
       await recordOrderAuditLog({
         shopId: existingOrder.shop_id,
@@ -1476,6 +1581,9 @@ export async function PATCH(req: Request) {
 
     // Authenticated shop member flow: determine required permissions from requested patch fields
     const requiredPerms = new Set<ShopPermission>();
+    const isSettingRefundReason =
+      typeof refund_reason === 'string' ||
+      typeof (body as { refundReason?: unknown }).refundReason === 'string';
 
     const isMarkingPaid =
       payment_status === 'paid' && existingOrder.payment_status !== 'paid';
@@ -1495,6 +1603,7 @@ export async function PATCH(req: Request) {
       requiredPerms.add(payment_status === 'refunded' ? 'payment.refund' : 'payment.collect');
     }
     if (isRefunding) requiredPerms.add('payment.refund');
+    if (isSettingRefundReason) requiredPerms.add('payment.refund');
     if (isChangingDiscount || (Array.isArray(items) && items.some((line) =>
       line.discount_percent !== undefined || line.custom_unit_price != null
     ))) requiredPerms.add('discount.apply');
@@ -1612,7 +1721,11 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const updated = await dbUpdateOrderStatus(resolvedOrderId, {
+    const {
+      order: updated,
+      previousOrder,
+      changed,
+    } = await dbUpdateOrderStatusWithOutcome(resolvedOrderId, {
       status,
       workflow_step_id: resolvedWorkflowStepId,
       payment_method,
@@ -1638,36 +1751,36 @@ export async function PATCH(req: Request) {
       expected_bill_version,
     });
 
-    // Skip the audit row for an idempotent no-op replay (state unchanged).
-    if (hasBusinessStateChanged(existingOrder, updated)) {
+    // Skip the audit row for an idempotent no-op replay (including concurrent replays
+    // serialized by the mutation lock where the locked pre-state already matched).
+    if (changed) {
       await recordOrderAuditLog({
-        shopId: existingOrder.shop_id,
-        orderId: existingOrder.id,
+        shopId: previousOrder.shop_id,
+        orderId: previousOrder.id,
         subjectType: 'order',
         actorId: auth.user.sub,
         actorRole: auth.membership.role,
         action: 'update_order',
         before: {
-          status: existingOrder.status,
-          workflow_step_id: existingOrder.workflow_step_id,
-          payment_status: existingOrder.payment_status,
-          subtotal_amount: existingOrder.subtotal_amount,
-          discount_amount: existingOrder.discount_amount,
-          total_amount: existingOrder.total_amount,
-          bill_version: existingOrder.bill_version,
+          status: previousOrder.status,
+          workflow_step_id: previousOrder.workflow_step_id,
+          payment_status: previousOrder.payment_status,
+          refund_reason: previousOrder.refund_reason ?? null,
+          subtotal_amount: previousOrder.subtotal_amount,
+          discount_amount: previousOrder.discount_amount,
+          total_amount: previousOrder.total_amount,
+          bill_version: previousOrder.bill_version,
         },
         after: {
           status: updated.status,
           workflow_step_id: updated.workflow_step_id,
           payment_status: updated.payment_status,
+          refund_reason: updated.refund_reason ?? null,
           subtotal_amount: updated.subtotal_amount,
           discount_amount: updated.discount_amount,
           total_amount: updated.total_amount,
           bill_version: updated.bill_version,
           waste_recorded: updated.waste_recorded,
-          ...(updated.refund_reason
-            ? { refund_reason: updated.refund_reason }
-            : {}),
           ...(updated.cancelled_reason
             ? { cancelled_reason: updated.cancelled_reason }
             : {}),

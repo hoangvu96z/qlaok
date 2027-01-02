@@ -402,6 +402,10 @@ test('engine commits against isolated PostgreSQL, rejects failed writes, and enf
 
 test('order summary RPC, paginated fallback, analytics summary, GET /api/orders, and mobile overview include orders beyond PostgREST 1000-row cap while preserving financial invariants', async () => {
   const db = new PGlite({ extensions: { uuid_ossp } });
+  const tempAuditDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'qlaok-order-review-audit-')
+  );
+  const auditFile = path.join(tempAuditDir, 'order-audit.jsonl');
   let disableStatsRpc = false;
   let disableRangeSupport = false;
 
@@ -545,6 +549,8 @@ test('order summary RPC, paginated fallback, analytics summary, GET /api/orders,
   };
 
   try {
+    setOrderAuditDbClientForTests(null, { forceDbMode: false });
+    setOrderAuditLogFileForTests(auditFile);
     await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE SCHEMA auth;
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
       CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;`);
@@ -1065,6 +1071,110 @@ test('order summary RPC, paginated fallback, analytics summary, GET /api/orders,
       );
     }
 
+    const auditEntries = () =>
+      fs.existsSync(auditFile)
+        ? fs
+            .readFileSync(auditFile, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => JSON.parse(line))
+        : [];
+    const orderBeforeUnauthorizedReasonEdits = await dbGetOrderById(
+      orderForRefund.id
+    );
+    assert.ok(orderBeforeUnauthorizedReasonEdits);
+    const auditCountBeforeUnauthorizedReasonEdits = auditEntries().length;
+
+    for (const reasonPatch of [
+      { refund_reason: 'Unauthorized canonical reason' },
+      { refundReason: 'Unauthorized camelCase reason' },
+    ]) {
+      const unauthorizedReasonRes = await patchOrdersRoute(
+        new Request('http://localhost/api/orders', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: `${SESSION_COOKIE_NAME}=${staffToken}`,
+          },
+          body: JSON.stringify({ orderId: orderForRefund.id, ...reasonPatch }),
+        })
+      );
+      assert.equal(unauthorizedReasonRes.status, 403);
+      assert.equal(
+        (await unauthorizedReasonRes.json()).code,
+        'INSUFFICIENT_SHOP_PERMISSION'
+      );
+    }
+
+    const orderAfterUnauthorizedReasonEdits = await dbGetOrderById(
+      orderForRefund.id
+    );
+    assert.deepEqual(
+      {
+        payment_status: orderAfterUnauthorizedReasonEdits?.payment_status,
+        refund_reason: orderAfterUnauthorizedReasonEdits?.refund_reason,
+        refunded_by: orderAfterUnauthorizedReasonEdits?.refunded_by,
+        refunded_at: orderAfterUnauthorizedReasonEdits?.refunded_at,
+      },
+      {
+        payment_status: orderBeforeUnauthorizedReasonEdits.payment_status,
+        refund_reason: orderBeforeUnauthorizedReasonEdits.refund_reason,
+        refunded_by: orderBeforeUnauthorizedReasonEdits.refunded_by,
+        refunded_at: orderBeforeUnauthorizedReasonEdits.refunded_at,
+      }
+    );
+    assert.equal(
+      auditEntries().length,
+      auditCountBeforeUnauthorizedReasonEdits,
+      'denied refund-reason edits must not add audit entries'
+    );
+
+    const authorizedReasonEditRes = await patchOrdersRoute(
+      new Request('http://localhost/api/orders', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+        },
+        body: JSON.stringify({
+          orderId: orderForRefund.id,
+          refund_reason: 'Owner corrected the refund reason',
+        }),
+      })
+    );
+    assert.equal(authorizedReasonEditRes.status, 200);
+    const authorizedReasonEditJson = await authorizedReasonEditRes.json();
+    assert.equal(
+      authorizedReasonEditJson.order.refund_reason,
+      'Owner corrected the refund reason'
+    );
+    const orderAfterAuthorizedReasonEdit = await dbGetOrderById(
+      orderForRefund.id
+    );
+    assert.ok(orderAfterAuthorizedReasonEdit);
+    assert.equal(
+      auditEntries().length,
+      auditCountBeforeUnauthorizedReasonEdits + 1
+    );
+    const authorizedReasonAudit = auditEntries().at(-1);
+    assert.equal(
+      authorizedReasonAudit.before.refund_reason,
+      'Khách báo món bị nguội'
+    );
+    assert.equal(
+      authorizedReasonAudit.after.refund_reason,
+      'Owner corrected the refund reason'
+    );
+    assert.equal(authorizedReasonEditJson.order.payment_status, 'refunded');
+    assert.equal(
+      orderAfterAuthorizedReasonEdit.refunded_by,
+      orderBeforeUnauthorizedReasonEdits.refunded_by
+    );
+    assert.equal(
+      Date.parse(String(orderAfterAuthorizedReasonEdit.refunded_at)),
+      Date.parse(String(orderBeforeUnauthorizedReasonEdits.refunded_at))
+    );
+
     const orderForCancel = await dbCreateOrder({
       shop_id: 'stats-shop',
       table_label: 'Bàn 09',
@@ -1141,11 +1251,123 @@ test('order summary RPC, paginated fallback, analytics summary, GET /api/orders,
       assert.equal(mobileCancelBuilt.payload.restock_items, false);
       assert.equal(validCancelJson.order.waste_recorded, true);
     }
+
+    const repeatCancelOrder = await dbCreateOrder({
+      shop_id: 'stats-shop',
+      table_label: 'Repeat cancel restock fixture',
+      apply_shop_promotions: false,
+      items: [
+        {
+          item_id: 'stats-item',
+          name_vi: 'Cà phê muối',
+          quantity: 2,
+          unit_price: 10000,
+          extra_price: 0,
+          selected_choices: [],
+        },
+      ],
+    });
+    await dbUpdateOrderStatus(repeatCancelOrder.id, { status: 'preparing' });
+
+    const inventoryBeforeRepeatCancel = await db.query<{
+      stock_quantity: number;
+      sold_count: number;
+    }>(
+      `SELECT stock_quantity, sold_count FROM items WHERE id = 'stats-item'`
+    );
+    const stockBeforeRepeatCancel = Number(
+      inventoryBeforeRepeatCancel.rows[0]?.stock_quantity ?? 0
+    );
+    const soldBeforeRepeatCancel = Number(
+      inventoryBeforeRepeatCancel.rows[0]?.sold_count ?? 0
+    );
+    assert.ok(stockBeforeRepeatCancel > 0, 'expected nonzero stock before cancel');
+    assert.ok(soldBeforeRepeatCancel >= 2, 'expected nonzero sold_count before cancel');
+
+    const auditCountBeforeRepeatCancel = auditEntries().length;
+    const buildRepeatCancelRequest = () =>
+      new Request('http://localhost/api/orders', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+        },
+        body: JSON.stringify({
+          shop_id: 'stats-shop',
+          orderId: repeatCancelOrder.id,
+          status: 'cancelled',
+          restock_items: true,
+          cancelled_reason: 'Khách đổi ý',
+        }),
+      });
+
+    const firstRepeatCancelRes = await patchOrdersRoute(buildRepeatCancelRequest());
+    assert.equal(firstRepeatCancelRes.status, 200);
+    const firstRepeatCancelJson = await firstRepeatCancelRes.json();
+    assert.equal(firstRepeatCancelJson.order.status, 'cancelled');
+
+    const orderAfterFirstCancel = await db.query<{ status: string; payment_status: string }>(
+      `SELECT status, payment_status FROM orders WHERE id = $1`,
+      [repeatCancelOrder.id]
+    );
+    assert.equal(orderAfterFirstCancel.rows[0]?.status, 'cancelled');
+    assert.equal(orderAfterFirstCancel.rows[0]?.payment_status, 'unpaid');
+
+    const inventoryAfterFirstCancel = await db.query<{
+      stock_quantity: number;
+      sold_count: number;
+    }>(
+      `SELECT stock_quantity, sold_count FROM items WHERE id = 'stats-item'`
+    );
+    assert.equal(
+      Number(inventoryAfterFirstCancel.rows[0]?.stock_quantity),
+      stockBeforeRepeatCancel + 2
+    );
+    assert.equal(
+      Number(inventoryAfterFirstCancel.rows[0]?.sold_count),
+      soldBeforeRepeatCancel - 2
+    );
+    assert.equal(auditEntries().length, auditCountBeforeRepeatCancel + 1);
+
+    const secondRepeatCancelRes = await patchOrdersRoute(buildRepeatCancelRequest());
+    assert.equal(secondRepeatCancelRes.status, 200);
+    const secondRepeatCancelJson = await secondRepeatCancelRes.json();
+    assert.equal(secondRepeatCancelJson.order.status, 'cancelled');
+
+    const orderAfterSecondCancel = await db.query<{ status: string; payment_status: string }>(
+      `SELECT status, payment_status FROM orders WHERE id = $1`,
+      [repeatCancelOrder.id]
+    );
+    assert.equal(orderAfterSecondCancel.rows[0]?.status, 'cancelled');
+    assert.equal(orderAfterSecondCancel.rows[0]?.payment_status, 'unpaid');
+
+    const inventoryAfterSecondCancel = await db.query<{
+      stock_quantity: number;
+      sold_count: number;
+    }>(
+      `SELECT stock_quantity, sold_count FROM items WHERE id = 'stats-item'`
+    );
+    assert.equal(
+      Number(inventoryAfterSecondCancel.rows[0]?.stock_quantity),
+      stockBeforeRepeatCancel + 2
+    );
+    assert.equal(
+      Number(inventoryAfterSecondCancel.rows[0]?.sold_count),
+      soldBeforeRepeatCancel - 2
+    );
+    assert.equal(
+      auditEntries().length,
+      auditCountBeforeRepeatCancel + 1,
+      'idempotent repeat cancellation must not add a second audit entry'
+    );
   } finally {
+    setOrderAuditDbClientForTests(null);
+    setOrderAuditLogFileForTests(null);
     setMposDbClientForTests(null);
     setSupabaseDbClientForTests(null);
     setShopMembershipDbClientForTest(null);
     await db.close();
+    fs.rmSync(tempAuditDir, { recursive: true, force: true });
   }
 });
 
@@ -2629,6 +2851,122 @@ test('POST /api/orders guest storefront checkout against isolated PostgreSQL enf
       tableBOrderTwo.session_id,
       tableBOrderOne.session_id,
       'later QR rounds on table B reuse its server-selected active session'
+    );
+
+    // A second API process may commit the same guest key after this process's
+    // first lookup. Simulate that PostgREST unique-key response after a real
+    // RPC commit and verify this request replays the committed order.
+    const guestRaceIntent = {
+      shop_id: 'shop-qa-storefront',
+      table_id: 'tbl-qa-02',
+      table_qr_sig: tableBQrSignature,
+      qr_table_mode: true,
+      source: 'qr_table' as const,
+      table_label: 'Spoofed Table B',
+      visitor_lang: 'vi' as const,
+      customer_note: 'Synthetic concurrent idempotency conflict',
+      payment_method: 'cash' as const,
+      expected_total: 10000,
+      items: [{
+        item_id: 'item-qa-session',
+        name_vi: 'Món kiểm tra phiên',
+        quantity: 1,
+        unit_price: 1,
+        extra_price: 0,
+        selected_choices: [],
+      }],
+    };
+    const guestRaceKey = await getGuestOrderIdempotencyKey(guestRaceIntent);
+    const stockBeforeRace = await db.query<{
+      stock_quantity: number;
+      sold_count: number;
+    }>(
+      "SELECT stock_quantity, sold_count FROM items WHERE id = 'item-qa-session'"
+    );
+    const originalRpc = pgClient.rpc.bind(pgClient);
+    let injectedUniqueConflict = false;
+    pgClient.rpc = async (name, args = {}) => {
+      if (name === 'commit_order_with_inventory' && !injectedUniqueConflict) {
+        const concurrentWinner = await originalRpc(name, args);
+        assert.equal(concurrentWinner.error, null);
+        injectedUniqueConflict = true;
+        return {
+          data: null,
+          error: {
+            code: '23505',
+            message:
+              'duplicate key value violates unique constraint "idx_orders_shop_idempotency"',
+          },
+        };
+      }
+      return originalRpc(name, args);
+    };
+    let recoveredConflictResponse: Response;
+    try {
+      recoveredConflictResponse = await postOrdersRoute(
+        new Request('http://localhost/api/orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: ownerCookie,
+          },
+          body: JSON.stringify({
+            ...guestRaceIntent,
+            idempotency_key: guestRaceKey,
+          }),
+        })
+      );
+    } finally {
+      pgClient.rpc = originalRpc;
+    }
+    const recoveredConflictBody = await recoveredConflictResponse.json();
+    const committedRaceOrders = await db.query<{ id: string }>(
+      'SELECT id FROM orders WHERE shop_id = $1 AND idempotency_key = $2',
+      ['shop-qa-storefront', guestRaceKey]
+    );
+    const stockAfterRace = await db.query<{
+      stock_quantity: number;
+      sold_count: number;
+    }>(
+      "SELECT stock_quantity, sold_count FROM items WHERE id = 'item-qa-session'"
+    );
+    assert.equal(injectedUniqueConflict, true);
+    assert.equal(recoveredConflictResponse.status, 201);
+    assert.equal(committedRaceOrders.rows.length, 1);
+    assert.equal(
+      recoveredConflictBody.order.id,
+      committedRaceOrders.rows[0]?.id
+    );
+    assert.equal(
+      stockAfterRace.rows[0]?.stock_quantity,
+      Number(stockBeforeRace.rows[0]?.stock_quantity) - 1
+    );
+    assert.equal(
+      stockAfterRace.rows[0]?.sold_count,
+      Number(stockBeforeRace.rows[0]?.sold_count) + 1
+    );
+
+    const sameKeyRetryResponse = await postOrdersRoute(
+      new Request('http://localhost/api/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          cookie: ownerCookie,
+        },
+        body: JSON.stringify({
+          ...guestRaceIntent,
+          idempotency_key: guestRaceKey,
+        }),
+      })
+    );
+    const sameKeyRetryBody = await sameKeyRetryResponse.json();
+    assert.equal(sameKeyRetryResponse.status, 201);
+    assert.equal(sameKeyRetryBody.order.id, committedRaceOrders.rows[0]?.id);
+    assert.deepEqual(
+      (await db.query<{ stock_quantity: number; sold_count: number }>(
+        "SELECT stock_quantity, sold_count FROM items WHERE id = 'item-qa-session'"
+      )).rows[0],
+      stockAfterRace.rows[0]
     );
   } finally {
     if (previousSessionSecret === undefined) delete process.env.SESSION_SECRET;

@@ -13,9 +13,8 @@ import type { PlanTier, Profile } from '@/types/qlaok';
 
 type SubscriptionPlan = PlanTier;
 
-export const DEFAULT_ZITADEL_ISSUER_URL = 'https://auth.vunph.click';
-export const DEFAULT_PRODUCTION_CALLBACK_URL =
-  'https://qlaok.vunph.click/api/auth/callback';
+export const DEFAULT_ZITADEL_ISSUER_URL = '';
+export const DEFAULT_PRODUCTION_CALLBACK_URL = '';
 export const DEFAULT_MOBILE_REDIRECT_URI = 'qlaok://auth/callback';
 export const OIDC_TX_COOKIE_NAME = 'qlaok_oidc_tx';
 export const OIDC_TX_TTL_SECONDS = 15 * 60; // 15 minutes
@@ -222,9 +221,10 @@ export function resolveZitadelRedirectUri(requestOrigin: string): string {
   if (configured) {
     return configured;
   }
-  const normalizedOrigin = (requestOrigin || 'https://qlaok.vunph.click')
+  const normalizedOrigin = requestOrigin
     .trim()
     .replace(/\/+$/, '');
+  if (!normalizedOrigin) throw new ZitadelOidcError('OIDC_REDIRECT_URI_MISSING', 'Missing authentication callback origin.', 503);
   return `${normalizedOrigin}/api/auth/callback`;
 }
 

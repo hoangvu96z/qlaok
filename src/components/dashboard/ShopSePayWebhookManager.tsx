@@ -420,7 +420,7 @@ export function ShopSePayWebhookManager() {
                           'Enter Secret Key from SePay Webhook settings...'
                         )
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-10 py-2 text-xs font-mono text-slate-900"
+                  className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-11 py-2 text-xs font-mono text-slate-900"
                 />
                 <button
                   type="button"
@@ -431,7 +431,7 @@ export function ShopSePayWebhookManager() {
                       : tx('Hiện khóa bí mật', 'Show secret key')
                   }
                   onClick={() => setShowSecret((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                  className="absolute right-0.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-600 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
                 >
                   {showSecret ? (
                     <EyeOff className="h-4 w-4" />

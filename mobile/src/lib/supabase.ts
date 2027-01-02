@@ -14,7 +14,7 @@ import {
   unregisterPushOnLogout,
 } from './push-notifications';
 
-export const PRODUCTION_API_URL = 'https://qlaok.vunph.click';
+export const PRODUCTION_API_URL = (process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
 const SELF_HOSTED_POSTGREST_CLIENT_PLACEHOLDER_KEY =
   'qlaok-self-hosted-postgrest-public-client';
 
@@ -31,7 +31,7 @@ export function isSupabaseCloudUrl(rawUrl?: string | null): boolean {
  * 1. Explicit `EXPO_PUBLIC_API_URL` if it is a non-localhost URL (or if running on web/simulator).
  * 2. Auto-detected LAN IP from React Native Metro `SourceCode.scriptURL` (e.g. `http://192.168.1.x:3000`).
  * 3. Android Emulator loopback (`http://10.0.2.2:3000`) when running in dev on Android emulator.
- * 4. Production HTTPS server (`https://qlaok.vunph.click`).
+ * 4. The configured production HTTPS server.
  */
 export function resolveApiBaseUrl(): string {
   // Extract Metro bundler host IP if available in dev mode
@@ -141,7 +141,7 @@ export function createAuthenticatedPostgrestFetch(options?: {
 }
 
 /**
- * Self-hosted PostgREST client (`https://qlaok.vunph.click/rest/v1`).
+ * Self-hosted PostgREST client at the configured API origin.
  * Never uses Supabase Auth or `*.supabase.co`, and fails closed if no server-issued
  * `role: authenticated` PostgREST JWT is available.
  */

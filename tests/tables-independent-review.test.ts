@@ -373,7 +373,7 @@ test('table QR HMAC-SHA256 signing secures anonymous table orders and guest PATC
         },
         'en'
       ),
-      'This table is not valid for this shop. Please select an active table or Takeaway.'
+      'This table is not valid for this shop. Please rescan a valid table QR or choose Takeaway.'
     );
     assert.equal(
       localizeGuestOrderError(
@@ -384,7 +384,7 @@ test('table QR HMAC-SHA256 signing secures anonymous table orders and guest PATC
         },
         'vi'
       ),
-      'Bàn không hợp lệ hoặc không thuộc quán này. Vui lòng chọn bàn đang hoạt động hoặc Mang về.'
+      'Bàn không hợp lệ hoặc không thuộc quán này. Vui lòng quét lại mã QR bàn hợp lệ hoặc chọn Mang về.'
     );
 
     // 4. Tampered signature string -> rejected even without qr_table_mode flag
@@ -439,7 +439,7 @@ test('table QR HMAC-SHA256 signing secures anonymous table orders and guest PATC
         },
         'ko'
       ),
-      '유효하지 않은 테이블입니다. 이용 가능한 테이블 또는 포장을 선택해 주세요.'
+      '유효하지 않은 테이블입니다. 유효한 테이블 QR을 다시 스캔하거나 포장을 선택해 주세요.'
     );
 
     // 6. Cross-shop signature / tableId -> rejected

@@ -7,6 +7,7 @@ import { dbGetShopById, dbGetStorefrontBundle } from './db';
 import {
   ALLOWED_STAFF_PERMISSIONS,
   dbDeleteShopMembership,
+  dbGetShopMembershipForUser,
   dbGetShopMemberships,
   dbUpsertShopMembership,
   getMembershipDbClient,
@@ -2295,24 +2296,28 @@ export async function verifyActiveShopStaffSession(params: {
   active: boolean;
   membership: ShopMembership | null;
   credential: StaffCredentialRecord | null;
+  failureReason?: 'revoked' | 'unavailable';
 }> {
   const { userId, shopId, sessionVersion } = params;
   if (!userId || !shopId) {
     return { active: false, membership: null, credential: null };
   }
 
-  const memberships = await dbGetShopMemberships(shopId);
-  const membership =
-    memberships.find((m) => m.user_id === userId && m.is_active) || null;
-  if (!membership || (membership.role !== 'cashier' && membership.role !== 'staff')) {
-    return { active: false, membership: null, credential: null };
+  let membership: ShopMembership | null;
+  try {
+    membership = await dbGetShopMembershipForUser(shopId, userId);
+  } catch {
+    return { active: false, membership: null, credential: null, failureReason: 'unavailable' };
+  }
+  if (!membership || !membership.is_active || (membership.role !== 'cashier' && membership.role !== 'staff')) {
+    return { active: false, membership: null, credential: null, failureReason: 'revoked' };
   }
 
   let credential: StaffCredentialRecord | null = null;
   try {
     credential = await dbGetShopStaffCredentialByUserId(shopId, userId);
   } catch {
-    return { active: false, membership: null, credential: null };
+    return { active: false, membership: null, credential: null, failureReason: 'unavailable' };
   }
 
   const isStaffIdentity =
@@ -2322,26 +2327,26 @@ export async function verifyActiveShopStaffSession(params: {
 
   if (credential) {
     if (!credential.is_active || credential.shop_id !== shopId) {
-      return { active: false, membership: null, credential };
+      return { active: false, membership: null, credential, failureReason: 'revoked' };
     }
     if (credential.role !== membership.role) {
-      return { active: false, membership: null, credential };
+      return { active: false, membership: null, credential, failureReason: 'revoked' };
     }
     if (
       membership.username &&
       normalizeStaffUsername(membership.username) !== credential.username
     ) {
-      return { active: false, membership: null, credential };
+      return { active: false, membership: null, credential, failureReason: 'revoked' };
     }
     if (
       typeof sessionVersion === 'number' &&
       credential.session_version !== sessionVersion
     ) {
-      return { active: false, membership: null, credential };
+      return { active: false, membership: null, credential, failureReason: 'revoked' };
     }
   } else if (isStaffIdentity || typeof sessionVersion === 'number') {
     // Shop-scoped staff account requires an active credential row
-    return { active: false, membership: null, credential: null };
+    return { active: false, membership: null, credential: null, failureReason: 'revoked' };
   }
 
   return {

@@ -38,6 +38,8 @@ import {
 } from '@/lib/auth-session';
 import { startOrderLiveSync } from '@/lib/order-live-sync';
 import { PwaInstallBanner } from '@/components/dashboard/PwaInstallBanner';
+import { MobileBottomNav } from '@/components/dashboard/MobileBottomNav';
+import { ImpersonationExitHeader } from '@/components/dashboard/ImpersonationExitHeader';
 import {
   NewOrderToastCard,
   type LiveToastOrderData,
@@ -83,7 +85,10 @@ import {
 const NAV_ITEMS: Array<{
   href: string;
   labelKey: AppTranslationKey;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{
+    className?: string;
+    'aria-hidden'?: React.AriaAttributes['aria-hidden'];
+  }>;
   isOrders?: boolean;
 }> = [
   {
@@ -148,6 +153,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const {
     shops,
     activeShop,
+    activeShopPlan,
     activeMembership,
     profile,
     loading,
@@ -664,9 +670,9 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   }
 
   const planBadgeColor =
-    profile?.plan === 'premium'
+    activeShopPlan === 'premium'
       ? 'bg-amber-400 text-slate-950'
-      : profile?.plan === 'basic'
+      : activeShopPlan === 'basic'
         ? 'bg-emerald-500 text-white'
         : 'bg-slate-200 text-slate-700';
 
@@ -679,6 +685,28 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     browserPerm === 'granted'
       ? t('header.alertsTooltipOn')
       : t('header.alertsTooltipOff');
+
+  const adminBackupSession = getAdminBackupSession();
+  const isImpersonating = Boolean(adminBackupSession);
+  const showAdminReturnAction = isSuperAdmin(profile) || isImpersonating;
+  const handleExitAdminView = () => {
+    stopAdminImpersonation();
+    router.push('/admin');
+  };
+  const adminReturnContextLabel = activeShop?.name
+    ? t('header.adminViewingShop', { shopName: activeShop.name })
+    : t('nav.superAdmin');
+
+  const mobileNavItems = visibleNavItems.map((item) => ({
+    href: item.href,
+    label: t(item.labelKey),
+    icon: item.icon,
+    active:
+      item.href === '/dashboard'
+        ? pathname === '/dashboard'
+        : Boolean(pathname?.startsWith(item.href)),
+    badgeCount: item.isOrders ? newOrdersCount : undefined,
+  }));
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex flex-col md:flex-row">
@@ -742,11 +770,14 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                   <span className="truncate text-base font-black tracking-tight text-slate-900 dark:text-white">
                     Qlaok
                   </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${planBadgeColor}`}
-                  >
-                    {profile?.plan || 'free'}
-                  </span>
+                  {activeShopPlan && (
+                    <span
+                      data-testid="dashboard-sidebar-plan-badge"
+                      className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${planBadgeColor}`}
+                    >
+                      {activeShopPlan}
+                    </span>
+                  )}
                 </div>
                 <span className="block truncate text-[10px] text-slate-500 dark:text-slate-400">
                   {tx('Quản lý & Bán hàng', 'Store & POS')}
@@ -827,6 +858,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
         {/* Navigation Links */}
         <nav
+          aria-label={tx('Quản lý cửa hàng', 'Store dashboard')}
           className={`flex-1 space-y-1 overflow-y-auto no-scrollbar ${
             isSidebarCollapsed ? 'p-2' : 'p-3'
           }`}
@@ -845,6 +877,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 title={label}
                 aria-label={label}
+                aria-current={active ? 'page' : undefined}
                 className={`relative flex items-center rounded-xl text-xs font-bold transition-all ${
                   isSidebarCollapsed
                     ? 'justify-center p-3'
@@ -856,7 +889,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {!isSidebarCollapsed && (
                     <span className="truncate">{label}</span>
                   )}
@@ -891,32 +924,29 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             isSidebarCollapsed ? 'p-2 flex flex-col items-center' : 'p-3'
           }`}
         >
-          {(isSuperAdmin(profile) || Boolean(getAdminBackupSession())) && (
+          {showAdminReturnAction && (
             <button
               type="button"
-              onClick={() => {
-                stopAdminImpersonation();
-                router.push('/admin');
-              }}
+              onClick={handleExitAdminView}
               title={
-                getAdminBackupSession()
+                isImpersonating
                   ? t('header.exitAdminView')
                   : t('nav.superAdmin')
               }
               aria-label={
-                getAdminBackupSession()
+                isImpersonating
                   ? t('header.exitAdminView')
                   : t('nav.superAdmin')
               }
               data-testid="sidebar-exit-impersonation"
-              className={`flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 text-xs font-black text-slate-950 hover:bg-amber-300 shadow-sm ${
-                isSidebarCollapsed ? 'h-10 w-10' : 'w-full px-3 py-2.5'
+              className={`flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl bg-amber-400 text-xs font-black text-slate-950 hover:bg-amber-300 shadow-sm ${
+                isSidebarCollapsed ? 'h-11 w-11' : 'w-full px-3 py-2.5'
               }`}
             >
-              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               {!isSidebarCollapsed && (
                 <span>
-                  {getAdminBackupSession()
+                  {isImpersonating
                     ? t('header.exitAdminView')
                     : t('nav.superAdmin')}
                 </span>
@@ -947,7 +977,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                     {profile?.full_name || tx('Chủ quán Qlaok', 'Store Owner')}
                   </p>
                   <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                    {authEmail || profile?.email || 'chuquan@qlaok.vn'}
+                    {authEmail || profile?.email || '—'}
                   </p>
                 </div>
               </div>
@@ -977,12 +1007,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area (Dynamically expands when sidebar is collapsed) */}
       <div
-        className={`flex-1 flex flex-col min-h-screen pb-20 md:pb-8 transition-all duration-200 min-w-0 ${
+        className={`flex-1 flex flex-col min-h-screen pb-24 md:pb-8 transition-all duration-200 min-w-0 ${
           isSidebarCollapsed ? 'md:pl-[72px]' : 'md:pl-64'
         }`}
       >
-        {/* Top Header Bar — Responsive across 390px, 768px, 1280px */}
-        <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-4 py-2 xl:h-14 flex items-center justify-between gap-1.5 sm:gap-2">
+        {/* Top Header Bar — Responsive across 320px, 390px, 768px, 1280px */}
+        <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-4 py-2 xl:py-1 xl:h-14 flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <Link
               href="/"
@@ -1007,11 +1037,14 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                   </option>
                 ))}
               </select>
-              <span
-                className={`hidden xl:inline-block shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${planBadgeColor}`}
-              >
-                {profile?.plan || 'free'}
-              </span>
+              {activeShopPlan && (
+                <span
+                  data-testid="dashboard-header-plan-badge"
+                  className={`hidden xl:inline-block shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${planBadgeColor}`}
+                >
+                  {activeShopPlan}
+                </span>
+              )}
             </div>
           </div>
 
@@ -1031,25 +1064,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               >
                 <Monitor className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                 <span className="hidden xl:inline">{notifButtonLabel}</span>
-              </button>
-            )}
-
-            {(isSuperAdmin(profile) || Boolean(getAdminBackupSession())) && (
-              <button
-                type="button"
-                onClick={() => {
-                  stopAdminImpersonation();
-                  router.push('/admin');
-                }}
-                aria-label={t('header.exitAdminView')}
-                title={t('header.exitAdminView')}
-                data-testid="header-exit-impersonation"
-                className="inline-flex items-center gap-1 rounded-xl border border-amber-400/60 bg-amber-400 px-2 sm:px-2.5 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-300 shrink-0"
-              >
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden lg:inline">
-                  {t('header.exitAdminView')}
-                </span>
               </button>
             )}
 
@@ -1135,6 +1149,15 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </>
             )}
           </div>
+
+          {showAdminReturnAction && (
+            <ImpersonationExitHeader
+              isImpersonating={isImpersonating}
+              contextLabel={adminReturnContextLabel}
+              exitLabel={t('header.exitAdminView')}
+              onExit={handleExitAdminView}
+            />
+          )}
         </header>
 
         <main className="flex-1 w-full p-3 sm:p-5">
@@ -1173,52 +1196,21 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-2 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar shadow-lg">
-        {visibleNavItems.map((item) => {
-          const Icon = item.icon;
-          const label = t(item.labelKey);
-          const active =
-            item.href === '/dashboard'
-              ? pathname === '/dashboard'
-              : pathname?.startsWith(item.href);
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`relative shrink-0 flex flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition-colors ${
-                active
-                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span className="whitespace-nowrap">{label}</span>
-              {item.isOrders && newOrdersCount > 0 && (
-                <span className="absolute -top-0.5 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-black text-slate-950">
-                  {newOrdersCount}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-        {(isSuperAdmin(profile) || Boolean(getAdminBackupSession())) && (
-          <button
-            type="button"
-            onClick={() => {
-              stopAdminImpersonation();
-              router.push('/admin');
-            }}
-            aria-label={t('header.exitAdminView')}
-            title={t('header.exitAdminView')}
-            data-testid="mobile-exit-impersonation"
-            className="shrink-0 flex flex-col items-center justify-center gap-0.5 rounded-xl bg-amber-400 px-2.5 py-1.5 text-[10px] font-black text-slate-950 hover:bg-amber-300"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span className="whitespace-nowrap">{t('header.exitAdminView')}</span>
-          </button>
+      <MobileBottomNav
+        items={mobileNavItems}
+        navAriaLabel={tx('Quản lý cửa hàng di động', 'Mobile store dashboard')}
+        scrollLeftLabel={tx(
+          'Xem các mục bên trái',
+          'Scroll left for more items'
         )}
-      </nav>
+        scrollRightLabel={tx(
+          'Xem các mục bên phải',
+          'Scroll right for more items'
+        )}
+        showAdminExit={showAdminReturnAction}
+        adminExitLabel={t('header.exitAdminView')}
+        onAdminExit={handleExitAdminView}
+      />
     </div>
   );
 }

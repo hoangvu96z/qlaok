@@ -26,10 +26,10 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  Mail,
   Activity,
-  Database,
   PackageCheck,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   clearStoredAuthOwner,
@@ -54,6 +54,33 @@ import {
 } from '@/components/ui/AppDataTable';
 import { formatCurrency } from '@/lib/i18n-helper';
 import { buildAdminOrderCancellationPayload } from '@/lib/admin-order-actions';
+import { resolveAdminOverviewTodayOrderCount } from '@/lib/admin-overview-metrics';
+import {
+  computeHorizontalOverflowState,
+  computeNextHorizontalScrollLeft,
+  EMPTY_HORIZONTAL_OVERFLOW_STATE,
+  type HorizontalOverflowState,
+} from '@/lib/mobile-nav-scroll';
+import { AdminQuickPlanConfirmDialog } from '@/components/admin/AdminQuickPlanConfirmDialog';
+import { AdminLoginGate } from '@/components/admin/AdminLoginGate';
+import { AdminSystemHealthSection } from '@/components/admin/AdminSystemHealthSection';
+import type { AdminSystemHealthData } from '@/lib/admin-system-health';
+import {
+  createAdminQuickPlanFlow,
+  type AdminQuickPlanFlowSnapshot,
+  type AdminQuickPlanPresetId,
+} from '@/lib/admin-plan-actions';
+import {
+  classifyAdminApiFailure,
+  classifyAdminNetworkFailure,
+  clearObsoleteFetchErrorToast,
+  createAdminToastState,
+  formatAdminFeedbackMessage,
+  validateAdminGateEmail,
+  type AdminFeedbackMessage,
+  type AdminToastSource,
+  type AdminToastState,
+} from '@/lib/admin-ui-feedback';
 import type {
   AnalyticsEvent,
   CatalogItem,
@@ -118,12 +145,17 @@ interface AdminDashboardData {
     totalItems: number;
     totalPosts: number;
     totalOrders: number;
+    todayOrdersCount?: number;
+    todayPaidOrdersCount?: number;
     newOrdersCount: number;
     preparingOrdersCount: number;
     completedOrdersCount: number;
     cancelledOrdersCount: number;
     globalMposGmv: number;
     todayMposGmv: number;
+    todayPaidMposGmv?: number;
+    todayOrdersDateKey?: string;
+    todayOrdersStatusSemantics?: string;
     totalQrScans: number;
     scanDoorCount: number;
     scanTableCount: number;
@@ -142,17 +174,7 @@ interface AdminDashboardData {
   transactions: EnrichedTransaction[];
   lowStockItems: Array<CatalogItem & { shopName: string }>;
   recentEvents: Array<AnalyticsEvent & { shopName: string }>;
-  systemHealth: {
-    supabaseConnected: boolean;
-    supabaseUrl: string;
-    aiGatewayUrl: string;
-    aiTextModel: string;
-    aiVisionModel: string;
-    r2Configured: boolean;
-    demoReseedAllowed?: boolean;
-    tableCounts: Record<string, number>;
-    serverTime: string;
-  };
+  systemHealth: AdminSystemHealthData;
 }
 
 const LANG_LABELS: Record<SupportedLocale, string> = {
@@ -169,53 +191,38 @@ const LANG_LABELS: Record<SupportedLocale, string> = {
 export default function SuperAdminPortalPage() {
   const router = useRouter();
   const { locale, t, tx } = useAppI18n();
-  const translateRef = useRef(tx);
-  translateRef.current = tx;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [auditLogs, setAuditLogs] = useState<Array<{ id: string; action: string; actor_email: string; target_id: string | null; details: Record<string, unknown> | null; created_at: string }>>([]);
   const [auditSearch, setAuditSearch] = useState('');
   const [auditAction, setAuditAction] = useState('all');
   const [auditLoading, setAuditLoading] = useState(false);
-  const [auditError, setAuditError] = useState('');
+  const [auditError, setAuditError] = useState<AdminFeedbackMessage | null>(null);
   const [auditReload, setAuditReload] = useState(0);
   const [adminUser, setAdminUser] = useState<Profile | null>(null);
-  useEffect(() => {
-    if (auditAction !== 'all' && !auditLogs.some((row) => row.action === auditAction)) {
-      setAuditAction('all');
-    }
-  }, [auditAction, auditLogs]);
-  useEffect(() => {
-    if (activeTab !== 'system' || !adminUser) return;
-    const controller = new AbortController();
-    setAuditLoading(true);
-    setAuditError('');
-    fetch('/api/admin/audit?limit=100', { headers: getAuthHeaders(), cache: 'no-store', signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('audit unavailable');
-        const body = await res.json();
-        if (!Array.isArray(body.auditLogs)) throw new Error('invalid response');
-        setAuditLogs(body.auditLogs);
-      })
-      .catch(() => { if (!controller.signal.aborted) setAuditError('audit unavailable'); })
-      .finally(() => { if (!controller.signal.aborted) setAuditLoading(false); });
-    return () => controller.abort();
-  }, [activeTab, adminUser, auditReload]);
   const [authChecked, setAuthChecked] = useState(false);
 
   // Admin Login Form state (when visiting /admin while not logged in as hoangvu96z@gmail.com)
   const [loginEmail, setLoginEmail] = useState(SUPER_ADMIN_EMAIL);
   const [loginLoading, setLoginLoading] = useState(false);
-  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<AdminFeedbackMessage | null>(null);
 
   // Dashboard Data state
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<AdminFeedbackMessage | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const [toast, setToast] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const actionBusyRef = useRef(false);
+  const quickPlanFlowRef = useRef(createAdminQuickPlanFlow());
+  const [quickPlanState, setQuickPlanState] =
+    useState<AdminQuickPlanFlowSnapshot>(() =>
+      quickPlanFlowRef.current.getSnapshot()
+    );
+  const [toast, setToast] = useState<AdminToastState | null>(null);
+  const toastIdRef = useRef(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fetchRequestIdRef = useRef(0);
 
   // Filters & Modals
   const [ownerSearch, setOwnerSearch] = useState('');
@@ -226,7 +233,7 @@ export default function SuperAdminPortalPage() {
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
   const [newOwnerName, setNewOwnerName] = useState('');
   const [newOwnerPhone, setNewOwnerPhone] = useState('');
-  const [newOwnerPlan, setNewOwnerPlan] = useState<PlanTier>('basic');
+  const [newOwnerPlan, setNewOwnerPlan] = useState<PlanTier>('free');
 
   const [shopSearch, setShopSearch] = useState('');
   const [shopVerticalFilter, setShopVerticalFilter] = useState<
@@ -250,33 +257,251 @@ export default function SuperAdminPortalPage() {
     string
   > | null>(null);
 
+  // Mobile horizontal admin tab overflow affordance (#44)
+  const adminNavRowRef = useRef<HTMLDivElement | null>(null);
+  const adminNavScrollerRef = useRef<HTMLElement | null>(null);
+  const adminNavContentRef = useRef<HTMLDivElement | null>(null);
+  const adminNavRafRef = useRef<number | null>(null);
+  const adminNavTabRefs = useRef<Partial<Record<AdminTab, HTMLButtonElement | null>>>({});
+  const [adminNavOverflow, setAdminNavOverflow] = useState<HorizontalOverflowState>(
+    EMPTY_HORIZONTAL_OVERFLOW_STATE
+  );
+
+  const measureAdminNavOverflow = useCallback(() => {
+    const scroller = adminNavScrollerRef.current;
+    if (!scroller) return;
+    const outerWidth = adminNavRowRef.current?.clientWidth;
+    const contentWidth = adminNavContentRef.current?.scrollWidth;
+    const horizontalPadding = (() => {
+      if (typeof window === 'undefined') return 0;
+      const style = window.getComputedStyle(scroller);
+      const pl = Number.parseFloat(style.paddingLeft) || 0;
+      const pr = Number.parseFloat(style.paddingRight) || 0;
+      return pl + pr;
+    })();
+    const next = computeHorizontalOverflowState({
+      scrollLeft: scroller.scrollLeft,
+      clientWidth: scroller.clientWidth,
+      scrollWidth: scroller.scrollWidth,
+      outerWidth,
+      intrinsicContentWidth:
+        typeof contentWidth === 'number' && contentWidth > 0
+          ? contentWidth + horizontalPadding
+          : undefined,
+    });
+    setAdminNavOverflow((prev) => {
+      if (
+        prev.hasOverflow === next.hasOverflow &&
+        prev.canScrollStart === next.canScrollStart &&
+        prev.canScrollEnd === next.canScrollEnd &&
+        Math.abs(prev.progress - next.progress) < 0.002 &&
+        Math.abs(prev.thumbRatio - next.thumbRatio) < 0.002 &&
+        Math.abs(prev.thumbOffsetRatio - next.thumbOffsetRatio) < 0.002
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
+  const scheduleMeasureAdminNavOverflow = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    if (adminNavRafRef.current !== null) return;
+    adminNavRafRef.current = window.requestAnimationFrame(() => {
+      adminNavRafRef.current = null;
+      measureAdminNavOverflow();
+    });
+  }, [measureAdminNavOverflow]);
+
+  useEffect(() => {
+    measureAdminNavOverflow();
+    scheduleMeasureAdminNavOverflow();
+    const scroller = adminNavScrollerRef.current;
+    const content = adminNavContentRef.current;
+    const row = adminNavRowRef.current;
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => scheduleMeasureAdminNavOverflow());
+      if (row) ro.observe(row);
+      if (scroller) ro.observe(scroller);
+      if (content) ro.observe(content);
+    }
+    const onResize = () => scheduleMeasureAdminNavOverflow();
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', onResize);
+      if (adminNavRafRef.current !== null) {
+        window.cancelAnimationFrame(adminNavRafRef.current);
+        adminNavRafRef.current = null;
+      }
+    };
+  }, [locale, data, measureAdminNavOverflow, scheduleMeasureAdminNavOverflow]);
+
+  useEffect(() => {
+    const activeEl = adminNavTabRefs.current[activeTab];
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({
+        behavior: 'auto',
+        inline: 'nearest',
+        block: 'nearest',
+      });
+      scheduleMeasureAdminNavOverflow();
+    }
+  }, [activeTab, scheduleMeasureAdminNavOverflow]);
+
+  const handleAdminNavStepScroll = (direction: 'start' | 'end') => {
+    const scroller = adminNavScrollerRef.current;
+    if (!scroller) return;
+    if (direction === 'start' && !adminNavOverflow.canScrollStart) return;
+    if (direction === 'end' && !adminNavOverflow.canScrollEnd) return;
+    const targetLeft = computeNextHorizontalScrollLeft(
+      {
+        scrollLeft: scroller.scrollLeft,
+        clientWidth: scroller.clientWidth,
+        scrollWidth: scroller.scrollWidth,
+      },
+      direction
+    );
+    if (typeof scroller.scrollTo === 'function') {
+      scroller.scrollTo({ left: targetLeft, behavior: 'smooth' });
+    } else {
+      scroller.scrollLeft = targetLeft;
+    }
+    scheduleMeasureAdminNavOverflow();
+  };
+
+  const clearToastTimer = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
+  const clearToast = useCallback(() => {
+    clearToastTimer();
+    setToast(null);
+  }, [clearToastTimer]);
+
+  const clearFetchErrorToast = useCallback(() => {
+    setToast((prev) => {
+      const next = clearObsoleteFetchErrorToast(prev);
+      if (next !== prev && next === null) {
+        clearToastTimer();
+      }
+      return next;
+    });
+  }, [clearToastTimer]);
+
   const showToastMessage = useCallback(
-    (type: 'success' | 'error', text: string) => {
-      setToast({ type, text });
-      setTimeout(() => {
-        setToast((prev) => (prev?.text === text ? null : prev));
+    (
+      type: 'success' | 'error',
+      message: string | AdminFeedbackMessage,
+      source: AdminToastSource = 'admin_action'
+    ) => {
+      clearToastTimer();
+      const id = ++toastIdRef.current;
+      setToast(createAdminToastState({ id, type, source, message }));
+      toastTimerRef.current = setTimeout(() => {
+        setToast((prev) => (prev?.id === id ? null : prev));
+        toastTimerRef.current = null;
       }, 6000);
+    },
+    [clearToastTimer]
+  );
+
+  useEffect(() => {
+    return () => {
+      clearToastTimer();
+    };
+  }, [clearToastTimer]);
+
+  const handleAdminAuthFailure = useCallback(
+    (message: AdminFeedbackMessage) => {
+      clearStoredAuthOwner();
+      setData(null);
+      setLoadError(null);
+      setAuditError(null);
+      setAdminUser(null);
+      clearToast();
+      setLoginError(message);
+    },
+    [clearToast]
+  );
+
+  const parseApiJson = useCallback(
+    async (
+      res: Response
+    ): Promise<{ data: Record<string, unknown>; invalidJson: boolean }> => {
+      try {
+        const parsed = await res.json();
+        if (parsed && typeof parsed === 'object') {
+          return { data: parsed as Record<string, unknown>, invalidJson: false };
+        }
+        return { data: {}, invalidJson: true };
+      } catch {
+        return { data: {}, invalidJson: true };
+      }
     },
     []
   );
 
-  const parseApiJson = useCallback(async (res: Response): Promise<Record<string, unknown>> => {
-    try {
-      const parsed = await res.json();
-      if (parsed && typeof parsed === 'object') {
-        return parsed as Record<string, unknown>;
-      }
-      return {};
-    } catch {
-      return {
-        error: translateRef.current(
-          'Phản hồi máy chủ không hợp lệ (HTTP {status}).',
-          'Invalid server response (HTTP {status}).',
-          { status: res.status }
-        ),
-      };
+  useEffect(() => {
+    if (auditAction !== 'all' && !auditLogs.some((row) => row.action === auditAction)) {
+      setAuditAction('all');
     }
-  }, []);
+  }, [auditAction, auditLogs]);
+
+  useEffect(() => {
+    if (activeTab !== 'system' || !adminUser) return;
+    const controller = new AbortController();
+    setAuditLoading(true);
+    setAuditError(null);
+    fetch('/api/admin/audit?limit=100', {
+      headers: getAuthHeaders(),
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const { data: body, invalidJson } = await parseApiJson(res);
+        if (controller.signal.aborted) return;
+        if (!res.ok || invalidJson) {
+          const failure = classifyAdminApiFailure({
+            status: res.status,
+            code: body.code,
+            error: body.error,
+            invalidJson,
+            scope: 'audit',
+          });
+          if (failure.authAction === 'clear_session') {
+            handleAdminAuthFailure(failure.message);
+            return;
+          }
+          setAuditError(failure.message);
+          return;
+        }
+        if (!Array.isArray(body.auditLogs)) {
+          setAuditError({ kind: 'invalid_response' });
+          return;
+        }
+        setAuditLogs(body.auditLogs);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setAuditError(classifyAdminNetworkFailure().message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAuditLoading(false);
+      });
+    return () => controller.abort();
+  }, [
+    activeTab,
+    adminUser,
+    auditReload,
+    parseApiJson,
+    handleAdminAuthFailure,
+  ]);
 
   useEffect(() => {
     // If Super Admin was impersonating a shop owner and returned to /admin, restore Super Admin session
@@ -330,6 +555,7 @@ export default function SuperAdminPortalPage() {
 
   const fetchAdminData = useCallback(async () => {
     if (!adminUser) return;
+    const requestId = ++fetchRequestIdRef.current;
     setLoading(true);
     setLoadError(null);
     try {
@@ -337,49 +563,46 @@ export default function SuperAdminPortalPage() {
         headers: getAuthHeaders(),
         cache: 'no-store',
       });
-      const json = await parseApiJson(res);
-      const apiError =
-        typeof json.error === 'string' && json.error.trim()
-          ? json.error.trim()
-          : null;
+      const { data: json, invalidJson } = await parseApiJson(res);
+      if (requestId !== fetchRequestIdRef.current) return;
 
-      if (res.status === 401 || res.status === 403) {
-        const authErrMsg =
-          apiError ||
-          translateRef.current(
-            'Phiên đăng nhập Super Admin đã hết hạn. Vui lòng đăng nhập lại.',
-            'Super Admin session expired. Please sign in again.'
-          );
-        clearStoredAuthOwner();
-        setData(null);
-        setAdminUser(null);
-        setLoginError(authErrMsg);
-        showToastMessage('error', authErrMsg);
+      if (!res.ok || invalidJson) {
+        const failure = classifyAdminApiFailure({
+          status: res.status,
+          code: json.code,
+          error: json.error,
+          invalidJson,
+          scope: 'fetch',
+        });
+        if (failure.authAction === 'clear_session') {
+          handleAdminAuthFailure(failure.message);
+          return;
+        }
+        setLoadError(failure.message);
+        showToastMessage('error', failure.message, 'admin_fetch');
         return;
       }
-      if (!res.ok) {
-        throw new Error(
-          apiError ||
-            translateRef.current(
-              'Không thể tải dữ liệu Super Admin (HTTP {status}).',
-              'Could not load Super Admin data (HTTP {status}).',
-              { status: res.status }
-            )
-        );
-      }
+
       setData(json as unknown as AdminDashboardData);
       setLoadError(null);
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : translateRef.current('Lỗi kết nối API Super Admin', 'Super Admin API connection error');
-      setLoadError(message);
-      showToastMessage('error', message);
+      clearFetchErrorToast();
+    } catch {
+      if (requestId !== fetchRequestIdRef.current) return;
+      const networkFailure = classifyAdminNetworkFailure();
+      setLoadError(networkFailure.message);
+      showToastMessage('error', networkFailure.message, 'admin_fetch');
     } finally {
-      setLoading(false);
+      if (requestId === fetchRequestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [adminUser, showToastMessage, parseApiJson]);
+  }, [
+    adminUser,
+    parseApiJson,
+    handleAdminAuthFailure,
+    showToastMessage,
+    clearFetchErrorToast,
+  ]);
 
   useEffect(() => {
     if (adminUser) {
@@ -391,31 +614,24 @@ export default function SuperAdminPortalPage() {
     e.preventDefault();
     setLoginError(null);
     setLoadError(null);
+    clearToast();
     setLoginLoading(true);
     try {
-      const normalized = loginEmail.trim().toLowerCase();
-      if (normalized !== SUPER_ADMIN_EMAIL) {
-        throw new Error(
-          tx(
-            'Chỉ tài khoản Super Admin ({email}) mới được phép truy cập trang này.',
-            'Only the Super Admin account ({email}) can access this portal.',
-            { email: SUPER_ADMIN_EMAIL }
-          )
-        );
+      const validation = validateAdminGateEmail(loginEmail);
+      if (!validation.ok) {
+        setLoginError(validation.message);
+        setLoginLoading(false);
+        return;
       }
 
-      const oidcUrl = `/api/auth?action=oidc_start&mode=login&next=${encodeURIComponent('/admin')}&login_hint=${encodeURIComponent(normalized)}`;
+      const oidcUrl = `/api/auth?action=oidc_start&mode=login&next=${encodeURIComponent('/admin')}&login_hint=${encodeURIComponent(validation.normalizedEmail)}`;
       if (typeof window !== 'undefined') {
         window.location.assign(oidcUrl);
       } else {
         router.push(oidcUrl);
       }
-    } catch (err) {
-      setLoginError(
-        err instanceof Error
-          ? err.message
-          : tx('Lỗi đăng nhập Super Admin', 'Super Admin sign-in failed')
-      );
+    } catch {
+      setLoginError({ kind: 'login_failed' });
       setLoginLoading(false);
     }
   };
@@ -424,21 +640,32 @@ export default function SuperAdminPortalPage() {
     process.env.NODE_ENV !== 'production' &&
     data?.systemHealth?.demoReseedAllowed !== false;
 
+  const syncQuickPlanState = useCallback(() => {
+    setQuickPlanState({ ...quickPlanFlowRef.current.getSnapshot() });
+  }, []);
+
   const runAdminAction = async (
     payload: Record<string, unknown>,
-    successMsg: string
+    successMsg: string,
+    options?: {
+      onError?: (
+        message: string,
+        meta?: { sessionExpired?: boolean }
+      ) => void;
+    }
   ) => {
-    if (!adminUser) return false;
+    if (!adminUser || actionBusyRef.current) return false;
     if (payload.action === 'reseed_demo_data' && !canReseedDemoData) {
-      showToastMessage(
-        'error',
-        tx(
-          'Không được phép khôi phục dữ liệu mẫu trên môi trường Production.',
-          'Demo data restore is disabled in production.'
-        )
+      const blockedDescriptor: AdminFeedbackMessage = {
+        kind: 'demo_reseed_forbidden',
+      };
+      showToastMessage('error', blockedDescriptor, 'admin_action');
+      options?.onError?.(
+        formatAdminFeedbackMessage(blockedDescriptor, localeRef.current)
       );
       return false;
     }
+    actionBusyRef.current = true;
     setActionBusy(true);
     try {
       const res = await fetch('/api/admin', {
@@ -448,62 +675,98 @@ export default function SuperAdminPortalPage() {
         }),
         body: JSON.stringify(payload),
       });
-      const json = await parseApiJson(res);
-      const apiError =
-        typeof json.error === 'string' && json.error.trim()
-          ? json.error.trim()
-          : null;
-      if (
-        res.status === 401 ||
-        (res.status === 403 &&
-          json.code !== 'DEMO_RESEED_FORBIDDEN_IN_PRODUCTION')
-      ) {
-        const authErrMsg =
-          apiError ||
-          tx(
-            'Phiên đăng nhập Super Admin đã hết hạn. Vui lòng đăng nhập lại.',
-            'Super Admin session expired. Please sign in again.'
-          );
-        clearStoredAuthOwner();
-        setData(null);
-        setAdminUser(null);
-        setLoginError(authErrMsg);
-        showToastMessage('error', authErrMsg);
-        return false;
-      }
+      const { data: json, invalidJson } = await parseApiJson(res);
       if (
         !res.ok ||
+        invalidJson ||
         json.ok === false ||
         json.paymentResolutionRequired === true
       ) {
+        const failure = classifyAdminApiFailure({
+          status: res.status,
+          code: json.code,
+          error: json.error,
+          paymentResolutionCode: json.paymentResolutionCode,
+          invalidJson,
+          scope: 'action',
+        });
+        const formattedError = formatAdminFeedbackMessage(
+          failure.message,
+          localeRef.current
+        );
+        if (failure.authAction === 'clear_session') {
+          handleAdminAuthFailure(failure.message);
+          options?.onError?.(formattedError, { sessionExpired: true });
+          return false;
+        }
         if (res.status === 409 || json.paymentResolutionRequired === true) {
           await fetchAdminData();
         }
-        const fallbackCode =
-          typeof json.paymentResolutionCode === 'string' &&
-          json.paymentResolutionCode.trim()
-            ? json.paymentResolutionCode.trim()
-            : typeof json.code === 'string' && json.code.trim()
-              ? json.code.trim()
-              : null;
-        throw new Error(
-          apiError || fallbackCode || tx('Thao tác thất bại', 'Action failed')
-        );
+        showToastMessage('error', failure.message, 'admin_action');
+        options?.onError?.(formattedError, { sessionExpired: false });
+        return false;
       }
-      showToastMessage('success', successMsg);
+      showToastMessage('success', successMsg, 'admin_action');
       await fetchAdminData();
       return true;
-    } catch (err) {
-      showToastMessage(
-        'error',
-        err instanceof Error
-          ? err.message
-          : tx('Có lỗi xảy ra', 'An error occurred')
+    } catch {
+      const networkFailure = classifyAdminNetworkFailure();
+      const formattedError = formatAdminFeedbackMessage(
+        networkFailure.message,
+        localeRef.current
       );
+      showToastMessage('error', networkFailure.message, 'admin_action');
+      options?.onError?.(formattedError, { sessionExpired: false });
       return false;
     } finally {
+      actionBusyRef.current = false;
       setActionBusy(false);
     }
+  };
+
+  const requestQuickPlanChange = (
+    owner: EnrichedOwner,
+    presetId: AdminQuickPlanPresetId
+  ) => {
+    if (
+      actionBusy ||
+      actionBusyRef.current ||
+      quickPlanFlowRef.current.isSubmitting()
+    ) {
+      return;
+    }
+    const opened = quickPlanFlowRef.current.requestChange(owner, presetId);
+    if (opened) {
+      syncQuickPlanState();
+    }
+  };
+
+  const handleCancelQuickPlanChange = () => {
+    if (quickPlanFlowRef.current.cancel()) {
+      syncQuickPlanState();
+    }
+  };
+
+  const handleConfirmQuickPlanChange = async () => {
+    if (actionBusyRef.current || quickPlanFlowRef.current.isSubmitting()) {
+      return;
+    }
+    await quickPlanFlowRef.current.confirm(
+      locale,
+      async (payload, successToast) => {
+        syncQuickPlanState();
+        let errorMessage: string | null = null;
+        let sessionExpired = false;
+        const ok = await runAdminAction(payload, successToast, {
+          onError: (message, meta) => {
+            errorMessage = message;
+            sessionExpired = Boolean(meta?.sessionExpired);
+          },
+        });
+        return { ok, error: errorMessage, sessionExpired };
+      }
+    );
+    syncQuickPlanState();
   };
 
   const handleImpersonateShop = (shop: EnrichedShop) => {
@@ -538,6 +801,7 @@ export default function SuperAdminPortalPage() {
       setNewOwnerEmail('');
       setNewOwnerName('');
       setNewOwnerPhone('');
+      setNewOwnerPlan('free');
       setShowCreateOwner(false);
     }
   };
@@ -548,7 +812,8 @@ export default function SuperAdminPortalPage() {
     if (!shopId) {
       showToastMessage(
         'error',
-        tx('Cần có ít nhất một cửa hàng để kiểm tra dịch thuật.', 'Add at least one shop before testing translation.')
+        tx('Cần có ít nhất một cửa hàng để kiểm tra dịch thuật.', 'Add at least one shop before testing translation.'),
+        'ai_test'
       );
       return;
     }
@@ -565,24 +830,59 @@ export default function SuperAdminPortalPage() {
           vertical: 'fnb',
         }),
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(
-          json.error || tx('Lỗi dịch thuật tự động', 'Auto-translation error')
+      const { data: json, invalidJson } = await parseApiJson(res);
+      if (!res.ok || invalidJson) {
+        if (res.status === 401 || res.status === 403) {
+          const failure = classifyAdminApiFailure({
+            status: res.status,
+            code: json.code,
+            error: json.error,
+            invalidJson,
+            scope: 'action',
+          });
+          if (failure.authAction === 'clear_session') {
+            handleAdminAuthFailure(failure.message);
+            return;
+          }
+        }
+        if (res.status >= 500) {
+          const failure = classifyAdminApiFailure({
+            status: res.status,
+            code: json.code,
+            error: json.error,
+            invalidJson,
+            scope: 'action',
+          });
+          showToastMessage(
+            'error',
+            failure.message.kind === 'owner_session_version_unavailable'
+              ? failure.message
+              : { kind: 'ai_translate_failed' },
+            'ai_test'
+          );
+          return;
+        }
+        const safeApiError =
+          typeof json.error === 'string' && json.error.trim()
+            ? json.error.trim()
+            : null;
+        showToastMessage(
+          'error',
+          safeApiError || { kind: 'ai_translate_failed' },
+          'ai_test'
         );
+        return;
       }
-      setAiTestOutput(json.name_i18n || json.translations || json);
+      setAiTestOutput(
+        (json.name_i18n || json.translations || json) as Record<string, string>
+      );
       showToastMessage(
         'success',
-        tx('Dịch tự động thành công!', 'Auto-translation succeeded!')
+        tx('Dịch tự động thành công!', 'Auto-translation succeeded!'),
+        'ai_test'
       );
-    } catch (err) {
-      showToastMessage(
-        'error',
-        err instanceof Error
-          ? err.message
-          : tx('Lỗi kết nối dịch thuật', 'Translation service error')
-      );
+    } catch {
+      showToastMessage('error', { kind: 'ai_translate_failed' }, 'ai_test');
     } finally {
       setAiTestLoading(false);
     }
@@ -593,6 +893,7 @@ export default function SuperAdminPortalPage() {
       await revokeAndClearStoredAuthOwner();
       setData(null);
       setLoadError(null);
+      clearToast();
       setAdminUser(null);
       router.replace('/login');
     } catch {
@@ -601,7 +902,8 @@ export default function SuperAdminPortalPage() {
         tx(
           'Không thể thu hồi phiên đăng nhập. Kiểm tra kết nối rồi thử lại.',
           'Could not revoke your session. Check your connection and try again.'
-        )
+        ),
+        'logout'
       );
     }
   };
@@ -632,117 +934,14 @@ export default function SuperAdminPortalPage() {
   // If not logged in as Super Admin hoangvu96z@gmail.com, show dedicated Super Admin Gate
   if (!adminUser) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white theme-surface-page flex flex-col justify-center items-center p-4">
-        {toast && (
-          <div
-            role={toast.type === 'error' ? 'alert' : 'status'}
-            className={`fixed top-4 right-4 z-50 max-w-md rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xl flex items-start gap-2.5 ${
-              toast.type === 'success'
-                ? 'border-emerald-500/60 bg-emerald-950/95 text-emerald-200'
-                : 'border-rose-500/60 bg-rose-950/95 text-rose-200'
-            }`}
-          >
-            <div
-              className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-lg ${
-                toast.type === 'success'
-                  ? 'bg-emerald-500/20 text-emerald-400'
-                  : 'bg-rose-500/20 text-rose-400'
-              }`}
-            >
-              {toast.type === 'success' ? (
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              ) : (
-                <AlertTriangle className="h-3.5 w-3.5" />
-              )}
-            </div>
-            <span className="flex-1 leading-relaxed">{toast.text}</span>
-          </div>
-        )}
-
-        <div className="w-full max-w-md rounded-3xl border border-amber-500/30 bg-slate-900 p-6 sm:p-8 shadow-2xl space-y-6">
-          <div className="flex items-center justify-end gap-2">
-            <AppLanguageSwitcher variant="dark" />
-            <ThemeToggle />
-          </div>
-
-          <div className="text-center space-y-2">
-            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400 text-slate-950 shadow-lg">
-              <ShieldCheck className="h-8 w-8" />
-            </div>
-            <span className="inline-block rounded-full bg-amber-400/15 border border-amber-400/30 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
-              {t('admin.title')}
-            </span>
-            <h1 className="text-2xl font-black tracking-tight text-white">
-              {tx('Quản Trị Toàn Hệ Thống', 'System Administration')}
-            </h1>
-            <p className="text-xs text-slate-400">
-              {tx(
-                'Khu vực điều hành dành riêng cho Super Admin',
-                'Dedicated administration portal for Super Admin'
-              )}{' '}
-              <strong className="text-amber-300">{SUPER_ADMIN_EMAIL}</strong>
-            </p>
-          </div>
-
-          {loginError && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-500/50 bg-rose-950/90 p-3.5 text-xs font-bold text-rose-200 flex items-start gap-2.5"
-            >
-              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-rose-500/20 text-rose-400">
-                <AlertTriangle className="h-3.5 w-3.5" />
-              </div>
-              <span className="leading-relaxed">{loginError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleAdminLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">
-                {tx('Email Super Admin', 'Super Admin Email')}
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-400" />
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-4 py-2.5 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-black text-slate-950 hover:bg-amber-300 disabled:opacity-50 shadow-lg"
-            >
-              <span>
-                {loginLoading
-                  ? tx('Đang chuyển tới Zitadel...', 'Redirecting to Zitadel...')
-                  : tx(
-                      'Đăng nhập Super Admin với Zitadel',
-                      'Sign in as Super Admin with Zitadel'
-                    )}
-              </span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-
-          <div className="border-t border-slate-800 pt-4 flex items-center justify-between text-xs text-slate-400">
-            <Link href="/" className="hover:text-white">
-              {tx('← Trang chủ Qlaok', '← Qlaok Home')}
-            </Link>
-            <Link
-              href="/login"
-              className="font-bold text-emerald-400 hover:underline"
-            >
-              {tx('Đăng nhập Chủ quán →', 'Shop Owner Login →')}
-            </Link>
-          </div>
-        </div>
-      </div>
+      <AdminLoginGate
+        loginEmail={loginEmail}
+        loginLoading={loginLoading}
+        loginError={loginError}
+        toast={toast}
+        onLoginEmailChange={setLoginEmail}
+        onSubmit={handleAdminLogin}
+      />
     );
   }
 
@@ -958,9 +1157,9 @@ export default function SuperAdminPortalPage() {
         ) : (
           <div className="space-y-1 py-1">
             {owner.shops.map((s) => (
-              <div key={s.id} className="flex items-center gap-1.5">
-                <span className="font-bold text-emerald-700 dark:text-emerald-300">{s.name}</span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+              <div key={s.id} className="flex min-w-0 flex-col items-start gap-0.5">
+                <span className="max-w-full break-words font-bold text-emerald-700 dark:text-emerald-300">{s.name}</span>
+                <span className="max-w-full break-all text-[10px] text-slate-500 dark:text-slate-400">
                   (/s/{s.slug})
                 </span>
               </div>
@@ -983,25 +1182,15 @@ export default function SuperAdminPortalPage() {
               <button
                 key={tier}
                 type="button"
-                disabled={actionBusy || (isRootAdmin && tier !== 'premium')}
+                data-testid={`quick-plan-${owner.id}-${tier}`}
+                disabled={
+                  actionBusy ||
+                  quickPlanState.submitting ||
+                  (isRootAdmin && tier !== 'premium')
+                }
                 onClick={(e) => {
                   e.stopPropagation();
-                  runAdminAction(
-                    {
-                      action: 'update_owner_plan',
-                      ownerId: owner.id,
-                      plan: tier,
-                      durationDays: 30,
-                    },
-                    tx(
-                      'Đã chuyển gói của {email} sang {plan} (+30 ngày)!',
-                      'Switched {email} to {plan} (+30 days)!',
-                      {
-                        email: owner.email,
-                        plan: tier.toUpperCase(),
-                      }
-                    )
-                  );
+                  requestQuickPlanChange(owner, tier);
                 }}
                 className={`rounded-lg px-2.5 py-1 text-[10px] font-black uppercase border transition-all ${
                   owner.plan === tier
@@ -1014,24 +1203,17 @@ export default function SuperAdminPortalPage() {
             ))}
             <button
               type="button"
-              disabled={actionBusy}
+              data-testid={`quick-plan-${owner.id}-vip-1y`}
+              disabled={actionBusy || quickPlanState.submitting}
+              title={tx(
+                'Đặt gói PREMIUM 365 ngày từ hôm nay (ghi đè hạn cũ)',
+                'Set PREMIUM for 365 days from today (replaces existing expiry)'
+              )}
               onClick={(e) => {
                 e.stopPropagation();
-                runAdminAction(
-                  {
-                    action: 'update_owner_plan',
-                    ownerId: owner.id,
-                    plan: 'premium',
-                    durationDays: 365,
-                  },
-                  tx(
-                    'Đã gia hạn PREMIUM 1 năm cho {email}!',
-                    'Extended PREMIUM by 1 year for {email}!',
-                    { email: owner.email }
-                  )
-                );
+                requestQuickPlanChange(owner, 'premium_vip_1y');
               }}
-              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 disabled:opacity-40"
             >
               {tx('+1 Năm VIP', '+1 Year VIP')}
             </button>
@@ -1558,12 +1740,24 @@ export default function SuperAdminPortalPage() {
     },
   ];
 
+  const resolvedToastText = toast
+    ? formatAdminFeedbackMessage(toast.message, locale)
+    : '';
+  const resolvedLoadError = loadError
+    ? formatAdminFeedbackMessage(loadError, locale)
+    : null;
+  const resolvedAuditError = auditError
+    ? formatAdminFeedbackMessage(auditError, locale)
+    : null;
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 theme-surface-page flex flex-col md:flex-row">
       {/* High-Contrast Semantic Toast Notification */}
-      {toast && (
+      {toast && resolvedToastText && (
         <div
           role={toast.type === 'error' ? 'alert' : 'status'}
+          data-testid="admin-toast"
+          data-toast-source={toast.source}
           className={`fixed top-4 right-4 z-50 max-w-md rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xl flex items-start gap-2.5 ${
             toast.type === 'success'
               ? 'border-emerald-500/60 bg-emerald-950/95 text-emerald-200'
@@ -1583,7 +1777,7 @@ export default function SuperAdminPortalPage() {
               <AlertTriangle className="h-3.5 w-3.5" />
             )}
           </div>
-          <span className="flex-1 leading-relaxed">{toast.text}</span>
+          <span className="flex-1 leading-relaxed">{resolvedToastText}</span>
         </div>
       )}
 
@@ -1595,7 +1789,7 @@ export default function SuperAdminPortalPage() {
               <ShieldCheck className="h-6 w-6" />
             </div>
             <div className="min-w-0">
-              <span className="block text-xs font-black text-white tracking-tight truncate">
+              <span className="block text-xs font-black text-white tracking-tight whitespace-normal break-words">
                 {t('admin.title')}
               </span>
               <span className="block text-[10px] font-bold text-amber-400 truncate">
@@ -1618,40 +1812,133 @@ export default function SuperAdminPortalPage() {
         </div>
 
         {/* Navigation Tabs */}
-        <nav className="flex md:flex-col gap-1 p-2.5 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto no-scrollbar flex-1">
-          {NAV_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-all ${
-                  active
-                    ? 'bg-amber-400 text-slate-950 shadow-md font-black'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
+        <div
+          ref={adminNavRowRef}
+          data-testid="admin-nav-container"
+          data-has-overflow={adminNavOverflow.hasOverflow ? 'true' : 'false'}
+          className="relative flex items-center md:block md:flex-1 md:overflow-y-auto"
+        >
+          {adminNavOverflow.hasOverflow && (
+            <button
+              type="button"
+              onClick={() => handleAdminNavStepScroll('start')}
+              aria-label={tx('Cuộn thanh tab sang trái', 'Scroll admin tabs left')}
+              title={tx('Cuộn thanh tab sang trái', 'Scroll admin tabs left')}
+              aria-disabled={!adminNavOverflow.canScrollStart}
+              data-testid="admin-nav-scroll-start"
+              className={`md:hidden shrink-0 flex min-h-[44px] min-w-[36px] items-center justify-center border-r border-slate-800 transition-colors ${
+                adminNavOverflow.canScrollStart
+                  ? 'bg-slate-800/90 text-amber-300 hover:bg-slate-800'
+                  : 'bg-slate-900/60 text-slate-600 cursor-default'
+              }`}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+
+          <div className="relative flex-1 min-w-0">
+            <div
+              aria-hidden="true"
+              data-testid="admin-nav-fade-start"
+              className={`md:hidden pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-slate-900 via-slate-900/80 to-transparent transition-opacity ${
+                adminNavOverflow.hasOverflow && adminNavOverflow.canScrollStart
+                  ? 'opacity-100'
+                  : 'opacity-0'
+              }`}
+            />
+            <div
+              aria-hidden="true"
+              data-testid="admin-nav-fade-end"
+              className={`md:hidden pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-slate-900 via-slate-900/80 to-transparent transition-opacity ${
+                adminNavOverflow.hasOverflow && adminNavOverflow.canScrollEnd
+                  ? 'opacity-100'
+                  : 'opacity-0'
+              }`}
+            />
+
+            <nav
+              ref={adminNavScrollerRef}
+              aria-label={tx('Điều hướng quản trị', 'Admin navigation')}
+              onScroll={scheduleMeasureAdminNavOverflow}
+              className="flex md:flex-col p-2.5 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto no-scrollbar flex-1"
+            >
+              <div
+                ref={adminNavContentRef}
+                className="flex md:flex-col gap-1 min-w-max md:min-w-0 md:w-full"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{tab.label}</span>
-                </div>
-                {tab.badge !== undefined && (
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${
-                      active
-                        ? 'bg-slate-950 text-amber-400 keep-dark-surface'
-                        : 'bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+                {NAV_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(el) => {
+                        adminNavTabRefs.current[tab.id] = el;
+                      }}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`shrink-0 flex min-h-[40px] items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold whitespace-nowrap transition-all ${
+                        active
+                          ? 'bg-amber-400 text-slate-950 shadow-md font-black'
+                          : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="whitespace-nowrap md:truncate">{tab.label}</span>
+                      </div>
+                      {tab.badge !== undefined && (
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                            active
+                              ? 'bg-slate-950 text-amber-400 keep-dark-surface'
+                              : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {tab.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          </div>
+
+          {adminNavOverflow.hasOverflow && (
+            <button
+              type="button"
+              onClick={() => handleAdminNavStepScroll('end')}
+              aria-label={tx('Cuộn thanh tab sang phải', 'Scroll admin tabs right')}
+              title={tx('Cuộn thanh tab sang phải', 'Scroll admin tabs right')}
+              aria-disabled={!adminNavOverflow.canScrollEnd}
+              data-testid="admin-nav-scroll-end"
+              className={`md:hidden shrink-0 flex min-h-[44px] min-w-[36px] items-center justify-center border-l border-slate-800 transition-colors ${
+                adminNavOverflow.canScrollEnd
+                  ? 'bg-slate-800/90 text-amber-300 hover:bg-slate-800'
+                  : 'bg-slate-900/60 text-slate-600 cursor-default'
+              }`}
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {adminNavOverflow.hasOverflow && (
+          <div
+            aria-hidden="true"
+            data-testid="admin-nav-scroll-track"
+            className="md:hidden relative h-1 w-full bg-slate-800 overflow-hidden"
+          >
+            <div
+              className="absolute inset-y-0 rounded-full bg-amber-400 transition-[left,width] duration-150 ease-out"
+              style={{
+                width: `${(adminNavOverflow.thumbRatio * 100).toFixed(1)}%`,
+                left: `${(adminNavOverflow.thumbOffsetRatio * 100).toFixed(1)}%`,
+              }}
+            />
+          </div>
+        )}
 
         {/* Quick Links & Logout */}
         <div className="hidden md:block p-3 border-t border-slate-800 space-y-2">
@@ -1764,7 +2051,7 @@ export default function SuperAdminPortalPage() {
           </div>
 
           {/* Persistent Error State Card (when /api/admin fails) */}
-          {loadError && (
+          {resolvedLoadError && (
             <div
               role="alert"
               data-testid="admin-error-state"
@@ -1783,7 +2070,7 @@ export default function SuperAdminPortalPage() {
                       )}
                     </h2>
                     <p className="text-xs font-bold text-rose-300 leading-relaxed">
-                      {loadError}
+                      {resolvedLoadError}
                     </p>
                     <p className="text-[11px] text-slate-400">
                       {tx(
@@ -1897,13 +2184,32 @@ export default function SuperAdminPortalPage() {
                   <p className="text-2xl font-black text-emerald-400">
                     {formatCurrency(kpis.globalMposGmv, 'VND')}
                   </p>
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800">
-                    <span>
-                      {tx('Hôm nay ({count} đơn):', 'Today ({count} orders):', {
-                        count: kpis.totalOrders,
-                      })}
-                    </span>
-                    <strong className="text-emerald-300">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-1 border-t border-slate-800">
+                    {(() => {
+                      const todayOrdersCount =
+                        resolveAdminOverviewTodayOrderCount(kpis);
+                      return (
+                        <span
+                          data-testid="admin-overview-today-orders"
+                          title={tx(
+                            'Đơn không hủy trong ngày hôm nay theo giờ Việt Nam (Asia/Ho_Chi_Minh); GMV hôm nay tính trên cùng tập đơn này',
+                            'Non-cancelled orders created today (Asia/Ho_Chi_Minh); Today GMV sums these same orders'
+                          )}
+                        >
+                          {todayOrdersCount !== null
+                            ? tx(
+                                'Hôm nay ({count} đơn không hủy):',
+                                'Today ({count} non-cancelled):',
+                                { count: todayOrdersCount }
+                              )
+                            : tx('GMV hôm nay:', 'Today GMV:')}
+                        </span>
+                      );
+                    })()}
+                    <strong
+                      data-testid="admin-overview-today-gmv"
+                      className="text-emerald-300 whitespace-nowrap"
+                    >
                       +{formatCurrency(kpis.todayMposGmv, 'VND')}
                     </strong>
                   </div>
@@ -1979,8 +2285,8 @@ export default function SuperAdminPortalPage() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Plan Distribution */}
                 <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
                       <h3 className="text-sm font-black text-white">
                         {tx('Phân Bổ Gói Cước Chủ Quán', 'Owner Plan Distribution')}
                       </h3>
@@ -1993,8 +2299,9 @@ export default function SuperAdminPortalPage() {
                     </div>
                     <button
                       type="button"
+                      data-testid="overview-manage-owners-cta"
                       onClick={() => setActiveTab('owners')}
-                      className="text-xs font-bold text-amber-400 hover:underline"
+                      className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap text-xs font-bold text-amber-400 hover:underline"
                     >
                       {tx('Quản lý Chủ quán →', 'Manage Owners →')}
                     </button>
@@ -2106,9 +2413,9 @@ export default function SuperAdminPortalPage() {
               </div>
 
               {/* Third Row: Top Performing Shops & Live Activity Stream */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 2xl:grid-cols-3 gap-6">
                 {/* Top Shops Table */}
-                <div className="lg:col-span-2 rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+                <div className="min-w-0 2xl:col-span-2 rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-black text-white">
@@ -2179,7 +2486,7 @@ export default function SuperAdminPortalPage() {
                 </div>
 
                 {/* Live Event Stream */}
-                <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+                <div className="min-w-0 rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-black text-white">
@@ -2259,11 +2566,12 @@ export default function SuperAdminPortalPage() {
           {activeTab === 'owners' && data && (
             <div className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-3xl border border-slate-800 bg-slate-900 p-5">
-                <div className="flex flex-1 items-center gap-3">
-                  <div className="relative flex-1 max-w-md">
+                <div className="flex min-w-0 flex-1 flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                  <div className="relative w-full min-w-0 flex-1 sm:max-w-md">
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
                     <input
                       type="text"
+                      aria-label={tx('Tìm Chủ quán theo email, tên, SĐT', 'Search owners by email, name, phone')}
                       value={ownerSearch}
                       onChange={(e) => setOwnerSearch(e.target.value)}
                       placeholder={tx(
@@ -2274,6 +2582,7 @@ export default function SuperAdminPortalPage() {
                     />
                   </div>
                   <select
+                    aria-label={tx('Lọc theo gói chủ quán', 'Filter owners by plan')}
                     value={ownerPlanFilter}
                     onChange={(e) =>
                       setOwnerPlanFilter(e.target.value as 'all' | PlanTier)
@@ -2297,7 +2606,10 @@ export default function SuperAdminPortalPage() {
 
                 <button
                   type="button"
-                  onClick={() => setShowCreateOwner((v) => !v)}
+                  onClick={() => {
+                    if (!showCreateOwner) setNewOwnerPlan('free');
+                    setShowCreateOwner((v) => !v);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 hover:bg-emerald-400"
                 >
                   <Plus className="h-4 w-4" />
@@ -2333,6 +2645,7 @@ export default function SuperAdminPortalPage() {
                     <input
                       type="email"
                       required
+                      aria-label={tx('Email chủ quán', 'Owner email')}
                       value={newOwnerEmail}
                       onChange={(e) => setNewOwnerEmail(e.target.value)}
                       placeholder={tx('Email chủ quán *', 'Owner email *')}
@@ -2341,6 +2654,7 @@ export default function SuperAdminPortalPage() {
                     <input
                       type="text"
                       required
+                      aria-label={tx('Họ và tên chủ quán', 'Owner full name')}
                       value={newOwnerName}
                       onChange={(e) => setNewOwnerName(e.target.value)}
                       placeholder={tx('Họ và tên *', 'Full name *')}
@@ -2348,6 +2662,7 @@ export default function SuperAdminPortalPage() {
                     />
                     <input
                       type="text"
+                      aria-label={tx('Số điện thoại hoặc Zalo', 'Phone or Zalo')}
                       value={newOwnerPhone}
                       onChange={(e) => setNewOwnerPhone(e.target.value)}
                       placeholder={tx('Số điện thoại / Zalo', 'Phone / Zalo')}
@@ -2355,6 +2670,7 @@ export default function SuperAdminPortalPage() {
                     />
                     <div className="flex gap-2">
                       <select
+                        aria-label={tx('Gói chủ quán', 'Owner plan')}
                         value={newOwnerPlan}
                         onChange={(e) =>
                           setNewOwnerPlan(e.target.value as PlanTier)
@@ -2374,6 +2690,11 @@ export default function SuperAdminPortalPage() {
                       </button>
                     </div>
                   </div>
+                  <p className="text-xs text-slate-300" role="status">
+                    {newOwnerPlan === 'free'
+                      ? tx('Gói Free không có ngày hết hạn.', 'The Free plan has no expiry date.')
+                      : tx('Gói trả phí có hiệu lực 30 ngày kể từ khi tạo lời mời, không phải từ khi chủ quán đăng nhập.', 'The paid plan expires 30 days after the invitation is created, not after the owner signs in.')}
+                  </p>
                 </form>
               )}
 
@@ -2388,7 +2709,10 @@ export default function SuperAdminPortalPage() {
                   paginationPerPage={10}
                   paginationRowsPerPageOptions={[10, 20, 50]}
                   noDataComponent={
-                    <div className="py-8 px-4 text-center">
+                    <div
+                      data-testid="admin-owners-empty-state"
+                      className="py-6 text-center"
+                    >
                       <div className="max-w-md mx-auto space-y-2.5">
                         <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
                           {ownerSearch || ownerPlanFilter !== 'all'
@@ -2405,20 +2729,22 @@ export default function SuperAdminPortalPage() {
                           {(ownerSearch || ownerPlanFilter !== 'all') && (
                             <button
                               type="button"
+                              data-testid="admin-owners-clear-filters"
                               onClick={() => {
                                 setOwnerSearch('');
                                 setOwnerPlanFilter('all');
                               }}
-                              className="rounded-xl border border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:border-amber-400"
+                              className="rounded-xl border border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:border-amber-400"
                             >
                               {t('common.clearFilters')}
                             </button>
                           )}
                           <button
                             type="button"
+                            data-testid="admin-owners-refresh"
                             onClick={fetchAdminData}
                             disabled={loading || actionBusy}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-300"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-300"
                           >
                             <RefreshCw className="h-3.5 w-3.5" />
                             <span>{t('admin.refreshData')}</span>
@@ -2436,11 +2762,12 @@ export default function SuperAdminPortalPage() {
           {activeTab === 'shops' && data && (
             <div className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-3xl border border-slate-800 bg-slate-900 p-5">
-                <div className="flex flex-1 items-center gap-3">
-                  <div className="relative flex-1 max-w-md">
+                <div className="flex min-w-0 flex-1 flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                  <div className="relative w-full min-w-0 flex-1 sm:max-w-md">
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
                     <input
                       type="text"
+                      aria-label={tx('Tìm theo tên quán, slug, email chủ quán, tỉnh thành', 'Search shops by name, slug, owner email, city')}
                       value={shopSearch}
                       onChange={(e) => setShopSearch(e.target.value)}
                       placeholder={tx(
@@ -2451,6 +2778,7 @@ export default function SuperAdminPortalPage() {
                     />
                   </div>
                   <select
+                    aria-label={tx('Lọc theo ngành hàng', 'Filter shops by vertical')}
                     value={shopVerticalFilter}
                     onChange={(e) =>
                       setShopVerticalFilter(
@@ -2604,31 +2932,32 @@ export default function SuperAdminPortalPage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleImpersonateShop(shop)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-300 shadow-sm"
-                          >
-                            <Sparkles className="h-3.5 w-3.5" />
-                            <span>
-                              {tx('Quản trị thay Chủ quán', 'Manage Shop')}
-                            </span>
-                          </button>
+                      <div
+                        data-testid={`admin-shop-card-actions-${shop.id}`}
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-3 border-t border-slate-800"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleImpersonateShop(shop)}
+                          className="inline-flex min-h-[36px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-300 shadow-sm whitespace-nowrap"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            {tx('Quản trị thay Chủ quán', 'Manage Shop')}
+                          </span>
+                        </button>
 
+                        <div className="grid grid-cols-[1fr_auto_auto] sm:flex sm:items-center gap-1.5 w-full sm:w-auto">
                           <a
                             href={`/s/${shop.slug}/menu?src=table`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-200 hover:border-emerald-400"
+                            className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-200 hover:border-emerald-400 whitespace-nowrap"
                           >
-                            <ExternalLink className="h-3.5 w-3.5 text-emerald-400" />
+                            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
                             <span>{tx('QR Bàn', 'Table QR')}</span>
                           </a>
-                        </div>
 
-                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             disabled={actionBusy}
@@ -2648,7 +2977,7 @@ export default function SuperAdminPortalPage() {
                                 )
                               )
                             }
-                            className="rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-white"
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-white"
                             title={
                               shop.is_published === false
                                 ? tx('Bật hiển thị công khai', 'Publish shop')
@@ -2661,9 +2990,9 @@ export default function SuperAdminPortalPage() {
                             }
                           >
                             {shop.is_published === false ? (
-                              <Eye className="h-4 w-4 text-emerald-400" />
+                              <Eye className="h-4 w-4 text-emerald-400" aria-hidden="true" />
                             ) : (
-                              <EyeOff className="h-4 w-4 text-amber-400" />
+                              <EyeOff className="h-4 w-4 text-amber-400" aria-hidden="true" />
                             )}
                           </button>
 
@@ -2693,11 +3022,11 @@ export default function SuperAdminPortalPage() {
                                 );
                               }
                             }}
-                            className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2 text-rose-400 hover:bg-rose-500/20"
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/10 p-2 text-rose-400 hover:bg-rose-500/20"
                             title={tx('Xóa cửa hàng', 'Delete shop')}
                             aria-label={tx('Xóa cửa hàng', 'Delete shop')}
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
@@ -2747,6 +3076,7 @@ export default function SuperAdminPortalPage() {
                 </div>
 
                 <select
+                  aria-label={tx('Lọc đơn hàng theo cửa hàng', 'Filter orders by shop')}
                   value={orderShopFilter}
                   onChange={(e) => setOrderShopFilter(e.target.value)}
                   className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-bold text-white"
@@ -2804,7 +3134,10 @@ export default function SuperAdminPortalPage() {
                   paginationPerPage={10}
                   paginationRowsPerPageOptions={[10, 20, 50]}
                   noDataComponent={
-                    <div className="py-8 px-4 text-center">
+                    <div
+                      data-testid="admin-orders-empty-state"
+                      className="py-6 text-center"
+                    >
                       <div className="max-w-md mx-auto space-y-2.5">
                         <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
                           {orderStatusFilter !== 'all' ||
@@ -2823,20 +3156,22 @@ export default function SuperAdminPortalPage() {
                             orderShopFilter !== 'all') && (
                             <button
                               type="button"
+                              data-testid="admin-orders-clear-filters"
                               onClick={() => {
                                 setOrderStatusFilter('all');
                                 setOrderShopFilter('all');
                               }}
-                              className="rounded-xl border border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:border-amber-400"
+                              className="rounded-xl border border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:border-amber-400"
                             >
                               {t('common.clearFilters')}
                             </button>
                           )}
                           <button
                             type="button"
+                            data-testid="admin-orders-refresh"
                             onClick={fetchAdminData}
                             disabled={loading || actionBusy}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-300"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-300"
                           >
                             <RefreshCw className="h-3.5 w-3.5" />
                             <span>{t('admin.refreshData')}</span>
@@ -2919,22 +3254,42 @@ export default function SuperAdminPortalPage() {
                   paginationPerPage={10}
                   paginationRowsPerPageOptions={[10, 20, 50]}
                   noDataComponent={
-                    <div className="py-8 px-4 text-center">
+                    <div
+                      data-testid="admin-billing-empty-state"
+                      className="py-6 text-center"
+                    >
                       <div className="max-w-md mx-auto space-y-2.5">
                         <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
                           {transactionSearch.trim() || transactionStatus !== 'all'
                             ? tx('Không có giao dịch phù hợp.', 'No matching transactions.')
                             : tx('Chưa có giao dịch nâng cấp gói cước nào.', 'No plan upgrade transactions recorded yet.')}
                         </p>
-                        <button
-                          type="button"
-                          onClick={fetchAdminData}
-                          disabled={loading || actionBusy}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-300"
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" />
-                          <span>{t('admin.refreshData')}</span>
-                        </button>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {(transactionSearch.trim() ||
+                            transactionStatus !== 'all') && (
+                            <button
+                              type="button"
+                              data-testid="admin-billing-clear-filters"
+                              onClick={() => {
+                                setTransactionSearch('');
+                                setTransactionStatus('all');
+                              }}
+                              className="rounded-xl border border-slate-300 bg-slate-100 dark:border-slate-700 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:border-amber-400"
+                            >
+                              {t('common.clearFilters')}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            data-testid="admin-billing-refresh"
+                            onClick={fetchAdminData}
+                            disabled={loading || actionBusy}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-300"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            <span>{t('admin.refreshData')}</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   }
@@ -2954,192 +3309,51 @@ export default function SuperAdminPortalPage() {
                   <option value="all">{tx('Tất cả hành động', 'All actions')}</option>
                   {[...new Set(auditLogs.map((row) => row.action))].sort().map((action) => <option key={action} value={action}>{action}</option>)}
                 </select>
-                {auditLoading ? <p role="status">{tx('Đang tải...', 'Loading...')}</p> : auditError ? <div role="alert"><p>{tx('Không thể tải nhật ký.', 'Could not load audit log.')}</p><button type="button" onClick={() => setAuditReload((value) => value + 1)}>{tx('Thử lại', 'Retry')}</button></div> : (() => {
+                {auditLoading ? <p role="status">{tx('Đang tải...', 'Loading...')}</p> : resolvedAuditError ? <div role="alert" data-testid="admin-audit-error"><p>{resolvedAuditError}</p><button type="button" onClick={() => setAuditReload((value) => value + 1)}>{tx('Thử lại', 'Retry')}</button></div> : (() => {
                   const query = auditSearch.trim().toLowerCase();
                   const rows = auditLogs.filter((row) => (auditAction === 'all' || row.action === auditAction) && [row.action, row.actor_email, row.target_id, JSON.stringify(row.details || {})].some((value) => value?.toLowerCase().includes(query)));
                   return rows.length ? <ul className="space-y-2">{rows.map((row) => <li key={row.id} className="break-words rounded-xl bg-slate-950 p-3 text-xs text-slate-200"><strong>{row.action}</strong> · {row.actor_email} · {row.target_id || '—'} · {new Date(row.created_at).toLocaleString()}{row.details && Object.keys(row.details).length > 0 && <pre className="mt-2 whitespace-pre-wrap break-all">{JSON.stringify(row.details, null, 2)}</pre>}</li>)}</ul> : <p>{tx('Không có nhật ký phù hợp.', 'No matching audit records.')}</p>;
                 })()}
               </section>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Cloud DB Status */}
-                <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
-                        <Database className="h-4 w-4" />
-                      </span>
-                      <div>
-                        <h3 className="text-sm font-black text-white">
-                          {tx('Cơ Sở Dữ Liệu Đám Mây', 'Cloud Database')}
-                        </h3>
-                        <p className="text-[11px] text-slate-400">
-                          {tx(
-                            'Đồng bộ dữ liệu cho toàn bộ cửa hàng',
-                            'Data synchronization across all stores'
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    {data.systemHealth.supabaseConnected ? (
-                      <span className="rounded-full bg-emerald-500/20 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
-                        ONLINE
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-rose-500/20 border border-rose-500/30 px-2.5 py-0.5 text-[10px] font-black text-rose-300">
-                        OFFLINE
-                      </span>
-                    )}
-                  </div>
-
-                  {Object.keys(data.systemHealth.tableCounts || {}).length ===
-                  0 ? (
-                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-xs text-slate-400 flex items-center justify-between gap-3">
-                      <span>
-                        {tx(
-                          'Chưa có thống kê số bản ghi các bảng.',
-                          'No table record counts available yet.'
-                        )}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={fetchAdminData}
-                        disabled={loading || actionBusy}
-                        className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:border-amber-400"
-                      >
-                        {t('common.refresh')}
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      {Object.entries(data.systemHealth.tableCounts).map(
-                        ([table, count]) => (
-                          <div
-                            key={table}
-                            className="rounded-2xl border border-slate-800 bg-slate-950 p-3"
-                          >
-                            <span className="block text-[10px] font-mono text-slate-400 truncate">
-                              {table}
-                            </span>
-                            <span className="text-base font-black text-white">
-                              {count}
-                            </span>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  )}
-
-                  <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-3">
-                    <span className="text-xs text-slate-400">
-                      {canReseedDemoData
-                        ? tx(
-                            'Khôi phục 3 cửa hàng Demo gốc (không xóa quán của khách)',
-                            'Restore 3 default demo shops (keeps customer shops)'
-                          )
-                        : tx(
-                            'Khôi phục dữ liệu mẫu bị khóa trên môi trường Production để bảo vệ dữ liệu thật',
-                            'Demo data restore is disabled in production to protect live shops'
-                          )}
-                    </span>
-                    <button
-                      type="button"
-                      data-testid="admin-reseed-demo-btn"
-                      disabled={actionBusy || !canReseedDemoData}
-                      aria-disabled={actionBusy || !canReseedDemoData}
-                      onClick={() => {
-                        if (!canReseedDemoData) return;
-                        runAdminAction(
-                          { action: 'reseed_demo_data' },
-                          tx(
-                            'Đã đồng bộ lại dữ liệu 3 cửa hàng Demo mẫu!',
-                            'Restored 3 default demo shops!'
-                          )
-                        );
-                      }}
-                      className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {canReseedDemoData
-                        ? tx('Khôi phục dữ liệu mẫu', 'Restore Demo Data')
-                        : tx(
-                            'Đã khóa trên Production',
-                            'Disabled in Production'
-                          )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* AI Service Status & Live Tester */}
-                <div className="rounded-3xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/15 text-amber-400">
-                        <Cpu className="h-4 w-4" />
-                      </span>
-                      <div>
-                        <h3 className="text-sm font-black text-white">
-                          {tx(
-                            'Dịch Thuật & Quét Thực Đơn Tự Động',
-                            'Auto Translation & Menu OCR'
-                          )}
-                        </h3>
-                        <p className="text-[11px] text-slate-400">
-                          {tx(
-                            'Nhận diện thực đơn & dịch tự động đa ngôn ngữ',
-                            'Menu OCR & multilingual auto-translation'
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="rounded-full bg-amber-400/20 border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
-                      READY
-                    </span>
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-slate-300">
-                      {tx(
-                        'Thử nghiệm dịch tự động:',
-                        'Test auto-translation:'
-                      )}
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={aiTestInput}
-                        onChange={(e) => setAiTestInput(e.target.value)}
-                        className="flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-semibold text-white"
-                      />
-                      <button
-                        type="button"
-                        disabled={aiTestLoading}
-                        onClick={handleTestAiTranslate}
-                        className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-slate-950 hover:bg-amber-300 disabled:opacity-50"
-                      >
-                        {aiTestLoading
-                          ? tx('Đang dịch...', 'Translating...')
-                          : tx('Thử dịch', 'Test')}
-                      </button>
-                    </div>
-                  </div>
-
-                  {aiTestOutput && (
-                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-3 text-xs space-y-1">
-                      {Object.entries(aiTestOutput).map(([lang, val]) => (
-                        <div key={lang} className="flex items-start gap-2">
-                          <span className="font-mono font-black uppercase text-amber-400 w-8">
-                            {lang}:
-                          </span>
-                          <span className="text-slate-200">{String(val)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <AdminSystemHealthSection
+                systemHealth={data.systemHealth}
+                locale={locale}
+                refreshLabel={t('common.refresh')}
+                loading={loading}
+                actionBusy={actionBusy}
+                canReseedDemoData={canReseedDemoData}
+                aiTestInput={aiTestInput}
+                aiTestLoading={aiTestLoading}
+                aiTestOutput={aiTestOutput}
+                onRefresh={fetchAdminData}
+                onReseedDemoData={() => {
+                  if (!canReseedDemoData) return;
+                  runAdminAction(
+                    { action: 'reseed_demo_data' },
+                    tx(
+                      'Đã đồng bộ lại dữ liệu 3 cửa hàng Demo mẫu!',
+                      'Restored 3 default demo shops!'
+                    )
+                  );
+                }}
+                onAiTestInputChange={setAiTestInput}
+                onTestAiTranslate={handleTestAiTranslate}
+              />
             </div>
           )}
         </main>
       </div>
+
+      <AdminQuickPlanConfirmDialog
+        open={Boolean(quickPlanState.pendingSelection)}
+        owner={quickPlanState.pendingSelection?.owner ?? null}
+        presetId={quickPlanState.pendingSelection?.presetId ?? null}
+        openedAtIso={quickPlanState.pendingSelection?.openedAtIso ?? null}
+        pending={quickPlanState.submitting}
+        error={quickPlanState.error}
+        onConfirm={handleConfirmQuickPlanChange}
+        onCancel={handleCancelQuickPlanChange}
+      />
     </div>
   );
 }

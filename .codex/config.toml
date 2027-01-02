@@ -17,3 +17,13 @@ startup_timeout_sec = 30
 tool_timeout_sec = 120
 default_tools_approval_mode = "prompt"
 disabled_tools = ["apply_migration"]
+
+# Vikunja project tracker. Setup and troubleshooting: ops/vikunja/README.md.
+# The token stays in the local user environment.
+[mcp_servers.vikunja]
+url = "https://task.vunph.click/api/v2/mcp"
+bearer_token_env_var = "VIKUNJA_MCP_TOKEN"
+enabled = true
+startup_timeout_sec = 30
+tool_timeout_sec = 120
+default_tools_approval_mode = "prompt"

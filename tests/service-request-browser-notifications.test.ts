@@ -7,6 +7,7 @@ import {
   normalizeServiceRequestNotificationRule,
   shouldNotifyBrowserServiceRequest,
 } from '../src/lib/service-request-browser-notifications';
+import { buildShopSettingsThemeConfigPatch } from '../src/lib/shop-settings-theme-patch';
 
 describe('service request browser notification helpers', () => {
   test('returns every unseen pending request and ignores known or resolved requests', () => {
@@ -82,6 +83,23 @@ describe('service request browser notification helpers', () => {
       /tc\?\.serviceRequestNotificationRule === 'owner_only'/
     );
     assert.match(settingsSource, /activeShop\.owner_id === profile\?\.id/);
-    assert.match(settingsSource, /\{ serviceRequestNotificationRule \}/);
+    assert.match(
+      settingsSource,
+      /serviceRequestNotificationRule,\s*initialServiceRequestNotificationRule:/
+    );
+    assert.deepEqual(
+      buildShopSettingsThemeConfigPatch({
+        serviceRequestNotificationRule: 'owner_only',
+        initialServiceRequestNotificationRule: 'all_order_staff',
+      }),
+      { serviceRequestNotificationRule: 'owner_only' }
+    );
+    assert.deepEqual(
+      buildShopSettingsThemeConfigPatch({
+        serviceRequestNotificationRule: 'owner_only',
+        initialServiceRequestNotificationRule: 'owner_only',
+      }),
+      {}
+    );
   });
 });

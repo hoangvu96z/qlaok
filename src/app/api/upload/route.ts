@@ -105,15 +105,31 @@ function buildUploadFileTooLargeResponse() {
   );
 }
 
+function buildInvalidUploadPayloadResponse(error = 'Invalid JSON payload') {
+  return NextResponse.json(
+    {
+      error,
+      code: 'UPLOAD_INVALID_PAYLOAD',
+    },
+    { status: 400 }
+  );
+}
+
 async function readBoundedUploadJson(req: Request): Promise<
   | { ok: true; body: Record<string, unknown> }
   | { ok: false; response: NextResponse }
 > {
   const rawContentLength = req.headers.get('content-length')?.trim();
   if (rawContentLength) {
+    if (!/^\d+$/.test(rawContentLength)) {
+      return {
+        ok: false,
+        response: buildInvalidUploadPayloadResponse(),
+      };
+    }
     const declaredBytes = Number(rawContentLength);
     if (
-      Number.isFinite(declaredBytes) &&
+      !Number.isSafeInteger(declaredBytes) ||
       declaredBytes > MAX_UPLOAD_REQUEST_BYTES
     ) {
       try {
@@ -128,9 +144,21 @@ async function readBoundedUploadJson(req: Request): Promise<
     }
   }
 
-  const reader = req.body?.getReader();
-  if (!reader) {
-    throw new Error('Missing request body');
+  if (!req.body) {
+    return {
+      ok: false,
+      response: buildInvalidUploadPayloadResponse(),
+    };
+  }
+
+  let reader: ReadableStreamDefaultReader<Uint8Array>;
+  try {
+    reader = req.body.getReader();
+  } catch {
+    return {
+      ok: false,
+      response: buildInvalidUploadPayloadResponse(),
+    };
   }
 
   const chunks: Buffer[] = [];
@@ -165,6 +193,11 @@ async function readBoundedUploadJson(req: Request): Promise<
 
       chunks.push(chunk);
     }
+  } catch {
+    return {
+      ok: false,
+      response: buildInvalidUploadPayloadResponse(),
+    };
   } finally {
     try {
       reader.releaseLock();
@@ -173,10 +206,32 @@ async function readBoundedUploadJson(req: Request): Promise<
     }
   }
 
-  const rawText = Buffer.concat(chunks, totalBytes).toString('utf8');
-  const parsed = JSON.parse(rawText);
+  if (totalBytes === 0) {
+    return {
+      ok: false,
+      response: buildInvalidUploadPayloadResponse(),
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    const rawText = new TextDecoder('utf-8', { fatal: true }).decode(
+      Buffer.concat(chunks, totalBytes)
+    );
+    parsed = JSON.parse(rawText);
+  } catch {
+    // Do not log raw body or parse error
+    return {
+      ok: false,
+      response: buildInvalidUploadPayloadResponse(),
+    };
+  }
+
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Invalid JSON payload');
+    return {
+      ok: false,
+      response: buildInvalidUploadPayloadResponse(),
+    };
   }
 
   return {

@@ -598,7 +598,7 @@ export function TranslationEditorModal({
                   )}
                 </div>
 
-                <label className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs hover:bg-emerald-500">
+                <label className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs hover:bg-emerald-800 focus-within:ring-2 focus-within:ring-emerald-600">
                   <Upload className="h-3.5 w-3.5" />
                   <span>
                     {uploadingImage
@@ -607,14 +607,16 @@ export function TranslationEditorModal({
                   </span>
                   <input
                     type="file"
+                    aria-label={tx('Tải ảnh món', 'Upload item image')}
                     accept="image/*"
                     onChange={handleImageUpload}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
 
                 <input
                   type="text"
+                  aria-label={tx('Đường dẫn ảnh món', 'Item image URL')}
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
                   placeholder={tx(
@@ -630,10 +632,11 @@ export function TranslationEditorModal({
             <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col justify-between space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label htmlFor="item-editor-category" className="block text-xs font-bold text-slate-700 mb-1">
                     {tx('Danh mục *', 'Category *')}
                   </label>
                   <select
+                    id="item-editor-category"
                     value={categoryId}
                     onChange={(e) => setCategoryId(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
@@ -647,10 +650,11 @@ export function TranslationEditorModal({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label htmlFor="item-editor-price" className="block text-xs font-bold text-slate-700 mb-1">
                     {tx('Giá bán (VNĐ) *', 'Price (VND) *')}
                   </label>
                   <input
+                    id="item-editor-price"
                     type="number"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
@@ -661,11 +665,12 @@ export function TranslationEditorModal({
 
                 {vertical === 'service' ? (
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="item-editor-duration" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx('Thời lượng (phút)', 'Duration (mins)')}
                     </label>
                     <div className="relative">
                       <input
+                        id="item-editor-duration"
                         type="number"
                         value={durationMins}
                         onChange={(e) => setDurationMins(e.target.value)}
@@ -677,10 +682,11 @@ export function TranslationEditorModal({
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="item-editor-compare-price" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx('Giá gốc gạch ngang', 'Compare-at price')}
                     </label>
                     <input
+                      id="item-editor-compare-price"
                       type="number"
                       value={compareAtPrice}
                       onChange={(e) => setCompareAtPrice(e.target.value)}
@@ -759,10 +765,11 @@ export function TranslationEditorModal({
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
               <div className="md:col-span-5">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label htmlFor="item-editor-name-vi" className="block text-[11px] font-bold text-slate-700 mb-1">
                   {tx('Tên món / dịch vụ (Tiếng Việt) *', 'Item / service name (Vietnamese) *')}
                 </label>
                 <input
+                  id="item-editor-name-vi"
                   type="text"
                   value={nameI18n.vi}
                   onChange={(e) =>
@@ -777,13 +784,14 @@ export function TranslationEditorModal({
               </div>
 
               <div className="md:col-span-7">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label htmlFor="item-editor-description-vi" className="block text-[11px] font-bold text-slate-700 mb-1">
                   {tx(
                     'Mô tả thành phần / hương vị',
                     'Ingredients / flavor description'
                   )}
                 </label>
                 <textarea
+                  id="item-editor-description-vi"
                   rows={2}
                   value={descI18n.vi || ''}
                   onChange={(e) =>
@@ -879,7 +887,7 @@ export function TranslationEditorModal({
                     {/* Group Header Controls */}
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start border-b border-slate-100 pb-3">
                       <div className="md:col-span-4">
-                        <label className="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">
+                        <label htmlFor={`item-option-group-name-${gIdx}`} className="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">
                           {tx(
                             'Tên nhóm #{index} *',
                             'Group name #{index} *',
@@ -887,6 +895,7 @@ export function TranslationEditorModal({
                           )}
                         </label>
                         <input
+                          id={`item-option-group-name-${gIdx}`}
                           type="text"
                           value={group.name_i18n?.vi || ''}
                           onChange={(e) =>
@@ -904,10 +913,11 @@ export function TranslationEditorModal({
                       </div>
 
                       <div className="md:col-span-4">
-                        <label className="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">
+                        <label htmlFor={`item-option-group-note-${gIdx}`} className="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">
                           {tx('Ghi chú nhóm', 'Group note')}
                         </label>
                         <input
+                          id={`item-option-group-note-${gIdx}`}
                           type="text"
                           value={group.desc_i18n?.vi || ''}
                           onChange={(e) =>
@@ -928,10 +938,11 @@ export function TranslationEditorModal({
                       </div>
 
                       <div className="md:col-span-3">
-                        <label className="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">
+                        <label htmlFor={`item-option-group-rule-${gIdx}`} className="block text-[10px] font-extrabold uppercase text-slate-500 mb-1">
                           {tx('Kiểu chọn', 'Selection rule')}
                         </label>
                         <select
+                          id={`item-option-group-rule-${gIdx}`}
                           value={group.required ? 'single_required' : 'multi_optional'}
                           onChange={(e) =>
                             handleUpdateGroupField(group.id, (g) => ({
@@ -984,7 +995,7 @@ export function TranslationEditorModal({
                         </div>
                       </div>
 
-                      {group.choices.map((choice) => (
+                      {group.choices.map((choice, cIdx) => (
                         <div
                           key={choice.id}
                           className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-xl bg-slate-50/90 p-2 border border-slate-200/80"
@@ -992,6 +1003,7 @@ export function TranslationEditorModal({
                           <div className="sm:col-span-4">
                             <input
                               type="text"
+                              aria-label={tx('Tên lựa chọn {choice} của nhóm {group}', 'Option {choice} name in group {group}', { choice: cIdx + 1, group: gIdx + 1 })}
                               value={choice.label_i18n?.vi || ''}
                               onChange={(e) =>
                                 handleUpdateChoice(group.id, choice.id, (c) => ({
@@ -1013,6 +1025,7 @@ export function TranslationEditorModal({
                           <div className="sm:col-span-5">
                             <input
                               type="text"
+                              aria-label={tx('Mô tả lựa chọn {choice} của nhóm {group}', 'Option {choice} note in group {group}', { choice: cIdx + 1, group: gIdx + 1 })}
                               value={choice.desc_i18n?.vi || ''}
                               onChange={(e) =>
                                 handleUpdateChoice(group.id, choice.id, (c) => ({
@@ -1034,6 +1047,7 @@ export function TranslationEditorModal({
                           <div className="sm:col-span-2 relative">
                             <input
                               type="number"
+                              aria-label={tx('Giá cộng của lựa chọn {choice} trong nhóm {group}', 'Option {choice} extra price in group {group}', { choice: cIdx + 1, group: gIdx + 1 })}
                               step="1000"
                               min="0"
                               value={choice.extra_price ?? 0}
@@ -1133,12 +1147,13 @@ export function TranslationEditorModal({
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
               <div className="md:col-span-5">
-                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 mb-1">
+                <label htmlFor="item-editor-name-translation" className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 mb-1">
                   <span>{tx('Tên hiển thị (', 'Display name (')}</span>
                   <FlagIcon locale={activeTab} title={appLanguageName(activeTab, locale)} className="h-3 w-4" />
                   <span>{appLanguageName(activeTab, locale)})</span>
                 </label>
                 <input
+                  id="item-editor-name-translation"
                   type="text"
                   value={nameI18n[activeTab] || ''}
                   onChange={(e) =>
@@ -1157,12 +1172,13 @@ export function TranslationEditorModal({
               </div>
 
               <div className="md:col-span-7">
-                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 mb-1">
+                <label htmlFor="item-editor-description-translation" className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 mb-1">
                   <span>{tx('Mô tả món (', 'Description (')}</span>
                   <FlagIcon locale={activeTab} title={appLanguageName(activeTab, locale)} className="h-3 w-4" />
                   <span>{appLanguageName(activeTab, locale)})</span>
                 </label>
                 <textarea
+                  id="item-editor-description-translation"
                   rows={2}
                   value={descI18n[activeTab] || ''}
                   onChange={(e) =>

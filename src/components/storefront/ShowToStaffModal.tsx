@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import {
   CartSelection,
+  OrderLineItem,
   PaymentMethod,
   Shop,
   ShopOrder,
@@ -59,6 +60,7 @@ import {
   calculateOrderPromoDiscount,
   PROMO_LOCALE_TEXT,
 } from '@/components/storefront/StorefrontCustomDecor';
+import { getStorefrontReadOnlyCopy } from '@/lib/storefront-preview';
 
 export interface ShowToStaffModalProps {
   isOpen: boolean;
@@ -75,6 +77,8 @@ export interface ShowToStaffModalProps {
   isTableQrEntry?: boolean;
   /** Shop is outside opening hours — new order submission is disabled. */
   isShopClosed?: boolean;
+  /** Strictly read-only dashboard preview — blocks all order submit/edit/cancel mutations. */
+  isReadOnlyPreview?: boolean;
   selectedTableId?: string | null;
   isTakeawaySelected?: boolean;
   tableResolutionError?: string | null;
@@ -85,6 +89,7 @@ export interface ShowToStaffModalProps {
     isTakeaway: boolean;
   }) => void;
   onRetryLoadTables?: () => void;
+  onPriceChanged?: () => void;
   initialTableLabel?: string;
   activeOrderProp?: ShopOrder | null;
   editingOrder?: ShopOrder | null;
@@ -108,6 +113,69 @@ function isGuestOrderFinished(order: ShopOrder | null | undefined): boolean {
     return order.payment_status === 'paid' || order.payment_method !== 'vietqr';
   }
   return false;
+}
+
+export interface TrackerLinePricing {
+  quantity: number;
+  baseUnitPrice: number;
+  extraPrice: number;
+  effectiveUnitPrice: number;
+  grossUnitPrice: number;
+  lineSubtotal: number;
+  hasUnitDiscount: boolean;
+}
+
+/**
+ * Derives display-only unit price and line subtotal from a persisted OrderLineItem
+ * without altering server-computed order totals.
+ */
+export function resolveTrackerOrderLinePricing(
+  line: OrderLineItem
+): TrackerLinePricing {
+  const quantity = Math.max(1, Math.round(Number(line.quantity || 1)));
+  const originalBase = Math.max(
+    0,
+    Number(
+      line.original_unit_price ??
+        line.catalog_unit_price ??
+        line.unit_price ??
+        0
+    )
+  );
+  const extraPrice = Math.max(0, Number(line.extra_price || 0));
+
+  let effectiveBase = Math.max(0, Number(line.unit_price ?? originalBase));
+  if (
+    line.custom_unit_price !== undefined &&
+    line.custom_unit_price !== null &&
+    Number.isFinite(Number(line.custom_unit_price))
+  ) {
+    effectiveBase = Math.max(0, Math.round(Number(line.custom_unit_price)));
+  } else if (
+    line.discount_percent !== undefined &&
+    Number.isFinite(Number(line.discount_percent)) &&
+    Number(line.discount_percent) > 0
+  ) {
+    const pct = Math.min(100, Math.max(0, Number(line.discount_percent)));
+    effectiveBase = Math.max(
+      0,
+      originalBase - Math.round(originalBase * (pct / 100))
+    );
+  }
+
+  const grossUnitPrice = originalBase + extraPrice;
+  const effectiveUnitPrice = effectiveBase + extraPrice;
+  const lineSubtotal = effectiveUnitPrice * quantity;
+
+  return {
+    quantity,
+    baseUnitPrice: originalBase,
+    extraPrice,
+    effectiveUnitPrice,
+    grossUnitPrice,
+    lineSubtotal,
+    hasUnitDiscount: effectiveUnitPrice < grossUnitPrice,
+  };
 }
 
 /**
@@ -318,12 +386,14 @@ export function ShowToStaffModal({
   tableQrSignature = null,
   isTableQrEntry = false,
   isShopClosed = false,
+  isReadOnlyPreview = false,
   selectedTableId = null,
   isTakeawaySelected = false,
   tableResolutionError = null,
   tablesLoadError = null,
   onSelectTable,
   onRetryLoadTables,
+  onPriceChanged,
   initialTableLabel = '',
   activeOrderProp = null,
   editingOrder = null,
@@ -365,6 +435,7 @@ export function ShowToStaffModal({
   const labels = UI_LABELS[locale] || UI_LABELS.vi;
   const orderText = SEND_ORDER_LABELS[locale] || SEND_ORDER_LABELS.vi;
   const guestLabels = getGuestOrderLabels(locale);
+  const readOnlyCopy = getStorefrontReadOnlyCopy(locale);
   const currentStepCustomerLabel = useMemo(
     () =>
       resolveCurrentWorkflowCustomerLabel(
@@ -423,18 +494,6 @@ export function ShowToStaffModal({
     return activeTables.find((t) => t.id === localTableId) || null;
   }, [activeTables, localTableId]);
 
-  const handleChooseTakeaway = () => {
-    setLocalTableId(null);
-    setLocalTakeaway(true);
-    setHasEditedOrderTable(true);
-    setSubmitError('');
-    onSelectTable?.({
-      tableId: null,
-      tableLabel: 'Mang về',
-      isTakeaway: true,
-    });
-  };
-
   const isEditingExisting = Boolean(
     editingOrder &&
       editingOrder.status === 'new' &&
@@ -447,6 +506,19 @@ export function ShowToStaffModal({
   );
   // New orders are blocked while the shop is closed (edits/cancel of a pending order stay allowed)
   const isSubmitBlockedByHours = isShopClosed && !isEditingExisting;
+
+  const handleChooseTakeaway = () => {
+    if (isTableLocked) return;
+    setLocalTableId(null);
+    setLocalTakeaway(true);
+    setHasEditedOrderTable(true);
+    setSubmitError('');
+    onSelectTable?.({
+      tableId: null,
+      tableLabel: 'Mang về',
+      isTakeaway: true,
+    });
+  };
 
   // Determine current effective table display & whether selection is valid
   const currentSelectionDisplay = useMemo(() => {
@@ -519,7 +591,7 @@ export function ShowToStaffModal({
   useEffect(() => {
     const orderId = activeOrder?.id;
     const token = activeOrder?.tracking_token;
-    if (!isOpen || !orderId || !token || trackingFinished) return;
+    if (isReadOnlyPreview || !isOpen || !orderId || !token || trackingFinished) return;
     let disposed = false;
     let busy = false;
     let again = false;
@@ -571,6 +643,7 @@ export function ShowToStaffModal({
       stop();
     };
   }, [
+    isReadOnlyPreview,
     isOpen,
     activeOrder?.id,
     activeOrder?.tracking_token,
@@ -622,6 +695,11 @@ export function ShowToStaffModal({
   const handleSendOrderToMpos = async () => {
     if (cart.length === 0 || submitting) return;
 
+    if (isReadOnlyPreview) {
+      setSubmitError(readOnlyCopy.orderDisabledNotice);
+      return;
+    }
+
     if (isSubmitBlockedByHours) {
       setSubmitError(guestLabels.errorShopClosed);
       return;
@@ -656,6 +734,7 @@ export function ShowToStaffModal({
           extra_price: extraPrice,
           selected_choices: entry.selectedChoices.map((c) => ({
             id: c.id,
+            ...(c.group_id ? { group_id: c.group_id } : {}),
             label_vi: c.label_i18n.vi,
             label_i18n: c.label_i18n,
             extra_price: c.extra_price || 0,
@@ -749,6 +828,7 @@ export function ShowToStaffModal({
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        if (['PRICE_CHANGED', 'INVALID_OPTION', 'REQUIRED_OPTION', 'DUPLICATE_OPTION', 'MULTIPLE_OPTIONS'].includes(data?.code)) onPriceChanged?.();
         // Never surface raw "CODE: Vietnamese" server text to guests
         throw new Error(
           localizeGuestOrderError(
@@ -819,6 +899,7 @@ export function ShowToStaffModal({
 
   // Guest self-cancel while the order is still new + unpaid (guest PATCH path)
   const handleGuestCancelOrder = async () => {
+    if (isReadOnlyPreview) return;
     const target = activeOrder;
     if (!target || cancellingOrder) return;
     if (target.status !== 'new' || target.payment_status !== 'unpaid') return;
@@ -925,7 +1006,9 @@ export function ShowToStaffModal({
                   </span>
                 </h2>
                 <p className="mt-0.5 text-xs text-emerald-50/95">
-                  {labels.showToStaffSub}
+                  {!activeOrder && isSubmitBlockedByHours
+                    ? guestLabels.shopClosedSubmitDisabled
+                    : labels.showToStaffSub}
                 </p>
               </div>
               <button
@@ -1111,37 +1194,144 @@ export function ShowToStaffModal({
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     {labels.orderItemsSentHeading}
                   </p>
-                  {activeOrder.items.map((it, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between gap-2 text-sm py-1.5 border-b border-slate-200/80 dark:border-slate-800/60 last:border-none"
-                    >
-                      <div className="min-w-0">
-                        <span className="font-black text-emerald-600 dark:text-emerald-400 mr-2">
-                          {it.quantity}x
-                        </span>
-                        <span className="font-bold text-slate-900 dark:text-white">
-                          {locale === 'vi'
-                            ? it.name_vi
-                            : it.name_i18n
-                              ? tField(it.name_i18n, locale)
-                              : it.name_vi}
-                        </span>
-                        {locale !== 'vi' && (
-                          <span className="ml-1.5 text-xs text-slate-500 dark:text-slate-400">
-                            ({it.name_vi})
+                  {activeOrder.items.map((it, idx) => {
+                    const pricing = resolveTrackerOrderLinePricing(it);
+                    const itemName =
+                      locale === 'vi'
+                        ? it.name_vi
+                        : it.name_i18n
+                          ? tField(it.name_i18n, locale)
+                          : it.name_vi;
+                    const formattedUnitPrice = formatCurrency(
+                      pricing.effectiveUnitPrice,
+                      shop.currency,
+                      locale
+                    );
+                    const formattedLineSubtotal = formatCurrency(
+                      pricing.lineSubtotal,
+                      shop.currency,
+                      locale
+                    );
+                    const choices = Array.isArray(it.selected_choices)
+                      ? it.selected_choices
+                      : [];
+
+                    return (
+                      <div
+                        key={idx}
+                        data-testid={`guest-order-item-${idx}`}
+                        className="flex flex-col gap-1.5 py-2 border-b border-slate-200/80 dark:border-slate-800/60 last:border-none"
+                      >
+                        <div className="flex items-start justify-between gap-2 text-sm">
+                          <div className="min-w-0">
+                            <span className="font-black text-emerald-600 dark:text-emerald-400 mr-2">
+                              {pricing.quantity}x
+                            </span>
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {itemName}
+                            </span>
+                            {locale !== 'vi' && (
+                              <span className="ml-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                ({it.name_vi})
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              {guestLabels.lineSubtotalLabel}
+                            </span>
+                            <span
+                              data-testid={`guest-order-item-subtotal-${idx}`}
+                              className="font-bold text-slate-800 dark:text-slate-200"
+                            >
+                              {formattedLineSubtotal}
+                            </span>
+                          </div>
+                        </div>
+
+                        {choices.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pl-6">
+                            {choices.map((c, cIdx) => {
+                              const choiceLabel = tField(
+                                c.label_i18n || { vi: c.label_vi || '' },
+                                locale
+                              );
+                              const choiceExtra = Number(c.extra_price || 0);
+                              return (
+                                <span
+                                  key={`${c.group_id ?? ''}:${c.id}:${cIdx}`}
+                                  className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/80 dark:border-emerald-700/60 dark:text-emerald-300"
+                                >
+                                  + {choiceLabel}
+                                  {choiceExtra > 0
+                                    ? ` (+${formatCurrency(choiceExtra, shop.currency, locale)})`
+                                    : ''}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {it.custom_note && (
+                          <p className="pl-6 text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                            📝 {labels.notePrefix}: &ldquo;{it.custom_note}&rdquo;
+                          </p>
+                        )}
+
+                        <div
+                          data-testid={`guest-order-item-breakdown-${idx}`}
+                          className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pl-6 text-xs text-slate-600 dark:text-slate-400"
+                        >
+                          <span>
+                            {labels.unitPriceLabel}:{' '}
+                            {pricing.hasUnitDiscount && (
+                              <span className="line-through text-slate-400 dark:text-slate-500 mr-1.5">
+                                {formatCurrency(
+                                  pricing.grossUnitPrice,
+                                  shop.currency,
+                                  locale
+                                )}
+                              </span>
+                            )}
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">
+                              {formattedUnitPrice}
+                            </span>
                           </span>
-                        )}
+                          <span className="font-medium text-slate-700 dark:text-slate-300">
+                            {pricing.quantity} × {formattedUnitPrice} ={' '}
+                            {formattedLineSubtotal}
+                          </span>
+                        </div>
                       </div>
-                      <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                        {formatCurrency(
-                          (it.unit_price + it.extra_price) * it.quantity,
-                          shop.currency,
-                          locale
-                        )}
-                      </span>
+                    );
+                  })}
+                  {(activeOrder.discount_amount ?? 0) > 0 && (
+                    <div className="space-y-1 border-t border-slate-200/80 dark:border-slate-800/60 pt-2 text-xs">
+                      {typeof activeOrder.subtotal_amount === 'number' && (
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                          <span>{guestLabels.orderSubtotalLabel}</span>
+                          <span>
+                            {formatCurrency(
+                              activeOrder.subtotal_amount,
+                              shop.currency,
+                              locale
+                            )}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between font-bold text-emerald-700 dark:text-emerald-400">
+                        <span>{guestLabels.orderDiscountLabel}</span>
+                        <span>
+                          -
+                          {formatCurrency(
+                            activeOrder.discount_amount!,
+                            shop.currency,
+                            locale
+                          )}
+                        </span>
+                      </div>
                     </div>
-                  ))}
+                  )}
                   <div className="flex items-center justify-between pt-2 text-base font-black text-emerald-700 dark:text-emerald-400">
                     <span>{labels.totalEstimated}</span>
                     <span>
@@ -1203,7 +1393,8 @@ export function ShowToStaffModal({
                   })()}
 
                 {/* Allow Customer to Edit Order / Change Dishes ONLY while status === 'new' and unpaid */}
-                {activeOrder.status === 'new' &&
+                {!isReadOnlyPreview &&
+                  activeOrder.status === 'new' &&
                   activeOrder.payment_status === 'unpaid' &&
                   onEditOrder && (
                     <button
@@ -1221,7 +1412,8 @@ export function ShowToStaffModal({
                   )}
 
                 {/* Guest self-cancel ONLY while status === 'new' and unpaid */}
-                {activeOrder.status === 'new' &&
+                {!isReadOnlyPreview &&
+                  activeOrder.status === 'new' &&
                   activeOrder.payment_status === 'unpaid' &&
                   activeOrder.tracking_token && (
                     <button
@@ -1405,11 +1597,13 @@ export function ShowToStaffModal({
                             data-testid="modal-rescan-table-qr-hint"
                             className="mt-2 text-[11px] font-medium text-slate-500 dark:text-slate-400"
                           >
-                            {tables !== undefined &&
-                            activeTables.length === 0 &&
-                            !tablesLoadError
-                              ? labels.noActiveTablesTakeawayHint
-                              : guestLabels.rescanTableQrHint}
+                            {isSubmitBlockedByHours
+                              ? guestLabels.errorShopClosed
+                              : tables !== undefined &&
+                                  activeTables.length === 0 &&
+                                  !tablesLoadError
+                                ? labels.noActiveTablesTakeawayHint
+                                : guestLabels.rescanTableQrHint}
                           </p>
                         </>
                       )}
@@ -1532,9 +1726,9 @@ export function ShowToStaffModal({
                               {/* Selected Options */}
                               {entry.selectedChoices.length > 0 && (
                                 <div className="mt-2 flex flex-wrap gap-1.5">
-                                  {entry.selectedChoices.map((c) => (
+                                  {entry.selectedChoices.map((c, cIdx) => (
                                     <span
-                                      key={c.id}
+                                      key={`${c.group_id ?? ''}:${c.id}:${cIdx}`}
                                       className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950/90 dark:border-emerald-700/60 dark:text-emerald-300"
                                     >
                                       + {tField(c.label_i18n, locale)}
@@ -1688,7 +1882,17 @@ export function ShowToStaffModal({
                 </div>
 
                 {/* Primary Button: Send Directly to Counter mPOS */}
-                {isSubmitBlockedByHours && (
+                {isReadOnlyPreview && (
+                  <div
+                    role="status"
+                    data-testid="modal-readonly-preview-notice"
+                    className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs font-bold text-amber-950 dark:bg-amber-950/70 dark:border-amber-600/60 dark:text-amber-100"
+                  >
+                    👁️ {readOnlyCopy.orderDisabledNotice}
+                  </div>
+                )}
+
+                {!isReadOnlyPreview && isSubmitBlockedByHours && (
                   <div
                     role="status"
                     data-testid="modal-shop-closed-notice"
@@ -1700,14 +1904,20 @@ export function ShowToStaffModal({
 
                 <button
                   type="button"
-                  disabled={submitting || isSubmitBlockedByHours}
+                  data-testid="modal-submit-order-btn"
+                  disabled={submitting || isSubmitBlockedByHours || isReadOnlyPreview}
                   onClick={handleSendOrderToMpos}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-4 text-base font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-50"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-4 text-base font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitting ? (
                     <>
                       <Loader2 className="h-5 w-5 animate-spin" />
                       <span>{orderText.sending}</span>
+                    </>
+                  ) : isReadOnlyPreview ? (
+                    <>
+                      <Lock className="h-5 w-5" />
+                      <span>{readOnlyCopy.orderDisabledButton}</span>
                     </>
                   ) : (
                     <>

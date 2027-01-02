@@ -1,7 +1,7 @@
 export const OWNER_SESSION_STORAGE_KEY = 'qlaok_mobile_owner_session_v1';
 export const OWNER_OIDC_TX_STORAGE_KEY = 'qlaok_mobile_owner_oidc_tx_v1';
 
-export const DEFAULT_ZITADEL_ISSUER_URL = 'https://auth.vunph.click';
+export const DEFAULT_ZITADEL_ISSUER_URL = '';
 export const DEFAULT_MOBILE_OIDC_REDIRECT_URI = 'qlaok://auth/callback';
 export const OWNER_OIDC_TX_TTL_MS = 15 * 60 * 1000; // 15 minutes (aligned with registration ticket TTL)
 export const DEFAULT_OWNER_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days

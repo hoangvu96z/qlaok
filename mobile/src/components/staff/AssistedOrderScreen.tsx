@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -87,6 +88,8 @@ export const AssistedOrderScreen = memo(function AssistedOrderScreen({
   theme = DEFAULT_THEME,
 }: AssistedOrderScreenProps) {
   const { locale, tb } = useMobileI18n();
+  const { width } = useWindowDimensions();
+  const compactHeader = width < 380;
 
   // Active tables list (filtering out archived / inactive)
   const activeTables = useMemo(() => filterActiveTables(tables), [tables]);
@@ -325,7 +328,7 @@ export const AssistedOrderScreen = memo(function AssistedOrderScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Top Header */}
-        <View style={[compStyles.headerBar, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <View style={[compStyles.headerBar, compactHeader && compStyles.headerBarCompact, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <View style={compStyles.headerLeft}>
             {onCancel && (
               <TouchableOpacity
@@ -354,6 +357,7 @@ export const AssistedOrderScreen = memo(function AssistedOrderScreen({
           <TouchableOpacity
             style={[
               compStyles.tableSelectorBtn,
+              compactHeader && compStyles.tableSelectorBtnCompact,
               selectedTable
                 ? compStyles.tableSelectorBtnActive
                 : compStyles.tableSelectorBtnMissing,
@@ -1206,6 +1210,10 @@ const compStyles = StyleSheet.create({
     borderBottomWidth: 1,
     gap: 8,
   },
+  headerBarCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
   headerLeft: {
     flex: 1,
     flexDirection: 'row',
@@ -1241,6 +1249,9 @@ const compStyles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     maxWidth: 160,
+  },
+  tableSelectorBtnCompact: {
+    alignSelf: 'flex-start',
   },
   tableSelectorBtnActive: {
     backgroundColor: '#ecfdf5',

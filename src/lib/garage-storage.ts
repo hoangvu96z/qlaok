@@ -5,8 +5,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
  * Garage Object Storage Client & Upload Helper (S3-compatible).
  * Configured with path-style addressing (forcePathStyle: true) and server-only credentials.
  * Production:
- *   S3 API: https://s3.vunph.click, bucket: qlaok-media, region: garage
- *   Public delivery: https://s3.vunph.click/media (mapped to qlaok-media via Nginx)
+ *   S3 API and public delivery URLs are supplied by the deployment environment.
  */
 
 export const GARAGE_UPLOAD_BUCKET = process.env.S3_BUCKET_NAME || 'qlaok-media';

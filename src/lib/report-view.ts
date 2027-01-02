@@ -583,7 +583,11 @@ export function computeReportKpiStats(
  * - `unpaidAmount` and `refundedAmount` are tracked separately and never mixed into collected revenue.
  */
 export function summarizeOrdersByDay(
-  filteredOrders: ShopOrder[]
+  filteredOrders: ShopOrder[],
+  options?: {
+    refundOrders?: ShopOrder[];
+    dateBounds?: Pick<EffectiveDateBounds, 'start' | 'end'>;
+  }
 ): DailySummaryRow[] {
   const map = new Map<string, DailySummaryRow>();
 
@@ -610,8 +614,6 @@ export function summarizeOrdersByDay(
           refundedAmount: 0,
         };
         curr.cancelledOrdersCount += 1;
-        curr.refundedOrdersCount += 1;
-        curr.refundedAmount += amount;
         map.set(dKey, curr);
       }
       continue;
@@ -646,15 +648,28 @@ export function summarizeOrdersByDay(
       } else {
         curr.cashRevenue += amount;
       }
-    } else if (ord.payment_status === 'refunded') {
-      curr.refundedOrdersCount += 1;
-      curr.refundedAmount += amount;
-    } else {
+    } else if (ord.payment_status !== 'refunded') {
       curr.unpaidOrdersCount += 1;
       curr.unpaidAmount += amount;
     }
 
     map.set(dKey, curr);
+  }
+
+  // Refunds belong to the actual refund day, independent of order creation.
+  for (const ord of options?.refundOrders ?? filteredOrders) {
+    if (ord.payment_status !== 'refunded' || !ord.refunded_at || !Number.isFinite(new Date(ord.refunded_at).getTime())) continue;
+    const dateKey = getVnDateKey(ord.refunded_at);
+    if (options?.dateBounds && (dateKey < options.dateBounds.start || dateKey > options.dateBounds.end)) continue;
+    const curr = map.get(dateKey) || {
+      dateKey, ordersCount: 0, paidOrdersCount: 0, unpaidOrdersCount: 0,
+      refundedOrdersCount: 0, cancelledOrdersCount: 0, itemsSold: 0,
+      cashRevenue: 0, vietqrRevenue: 0, collectedRevenue: 0,
+      totalRevenue: 0, unpaidAmount: 0, refundedAmount: 0,
+    };
+    curr.refundedOrdersCount += 1;
+    curr.refundedAmount += Math.max(0, Number(ord.total_amount || 0));
+    map.set(dateKey, curr);
   }
 
   return Array.from(map.values()).sort((a, b) =>
@@ -1365,6 +1380,7 @@ export function buildCurrentViewExportPayload(params: {
     | 'searchQuery'
   >;
   filteredOrders: ShopOrder[];
+  dailyRefundOrders?: ShopOrder[];
   shopTables?: ShopTable[];
   sortState?: ReportSortState | null;
   page?: number;
@@ -1479,7 +1495,10 @@ export function buildCurrentViewExportPayload(params: {
   }
 
   if (params.activeTab === 'daily_summary') {
-    const rawRows = summarizeOrdersByDay(params.filteredOrders);
+    const rawRows = summarizeOrdersByDay(params.filteredOrders, {
+      refundOrders: params.dailyRefundOrders,
+      dateBounds: params.dateBounds,
+    });
     const specs = getCanonicalDailyColumns(tx);
     const sorted = sortRowsByColumnSpecs(
       rawRows,

@@ -1,11 +1,21 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from 'react';
 import DataTable, {
+  DEFAULT_PAGINATION_ICONS,
+  Direction,
   SortOrder,
   type ConditionalStyles,
   type DataTableHandle,
   type Localization,
+  type PaginationComponentProps,
   type PaginationOptions,
   type TableColumn,
   type TableProps,
@@ -25,6 +35,7 @@ export {
   type ConditionalStyles,
   type DataTableHandle,
   type Localization,
+  type PaginationComponentProps,
   type PaginationOptions,
   type TableColumn,
   type TableProps,
@@ -35,6 +46,256 @@ export {
 export interface AppDataTableProps<T> extends TableProps<T> {
   forceDark?: boolean;
 }
+
+export interface AppDataTablePaginationMeta {
+  safeRowCount: number;
+  safeRowsPerPage: number;
+  totalPages: number;
+  safePage: number;
+  rangeStart: number;
+  rangeEnd: number;
+  rangeText: string;
+  isFirstPage: boolean;
+  isLastPage: boolean;
+}
+
+export function computeAppDataTablePaginationMeta({
+  currentPage,
+  rowsPerPage,
+  rowCount,
+  rangeSeparatorText = 'of',
+}: {
+  currentPage: number;
+  rowsPerPage: number;
+  rowCount: number;
+  rangeSeparatorText?: string;
+}): AppDataTablePaginationMeta {
+  const safeRowCount = Math.max(0, Math.floor(Number(rowCount) || 0));
+  const safeRowsPerPage = Math.max(1, Math.floor(Number(rowsPerPage) || 10));
+  const totalPages =
+    safeRowCount === 0 ? 1 : Math.max(1, Math.ceil(safeRowCount / safeRowsPerPage));
+  const safePage = Math.min(
+    Math.max(1, Math.floor(Number(currentPage) || 1)),
+    totalPages
+  );
+  const rangeStart = safeRowCount === 0 ? 0 : (safePage - 1) * safeRowsPerPage + 1;
+  const rangeEnd =
+    safeRowCount === 0 ? 0 : Math.min(safePage * safeRowsPerPage, safeRowCount);
+  const separator = rangeSeparatorText || 'of';
+
+  return {
+    safeRowCount,
+    safeRowsPerPage,
+    totalPages,
+    safePage,
+    rangeStart,
+    rangeEnd,
+    rangeText: `${rangeStart}-${rangeEnd} ${separator} ${safeRowCount}`,
+    isFirstPage: safePage <= 1,
+    isLastPage: safePage >= totalPages,
+  };
+}
+
+const AppDataTablePaginationStyleContext = createContext<
+  TableStyles['pagination'] | undefined
+>(undefined);
+
+const DEFAULT_PAGINATION_ROWS_OPTIONS = [10, 15, 20, 25, 30];
+
+export const AppDataTablePagination = React.memo(function AppDataTablePagination({
+  rowsPerPage,
+  rowCount,
+  currentPage,
+  direction = Direction.AUTO,
+  paginationRowsPerPageOptions = DEFAULT_PAGINATION_ROWS_OPTIONS,
+  paginationIcons,
+  paginationComponentOptions,
+  localization,
+  onChangeRowsPerPage,
+  onChangePage,
+}: PaginationComponentProps) {
+  const selectId = useId();
+  const paginationStyles = useContext(AppDataTablePaginationStyleContext);
+
+  const options = {
+    rowsPerPageText: 'Rows per page:',
+    rangeSeparatorText: 'of',
+    noRowsPerPage: false,
+    selectAllRowsItem: false,
+    selectAllRowsItemText: 'All',
+    ...paginationComponentOptions,
+  };
+
+  const meta = computeAppDataTablePaginationMeta({
+    currentPage,
+    rowsPerPage,
+    rowCount,
+    rangeSeparatorText: options.rangeSeparatorText,
+  });
+
+  const icons = {
+    ...DEFAULT_PAGINATION_ICONS,
+    ...paginationIcons,
+  };
+
+  const isRtl =
+    direction === Direction.RTL ||
+    (direction === Direction.AUTO &&
+      typeof document !== 'undefined' &&
+      document.dir === 'rtl');
+
+  const rowOptions = useMemo(() => {
+    const normalized = Array.from(
+      new Set(
+        paginationRowsPerPageOptions
+          .map((value) => Math.floor(Number(value)))
+          .filter((value) => Number.isFinite(value) && value > 0)
+      )
+    );
+    if (
+      !options.selectAllRowsItem &&
+      meta.safeRowsPerPage > 0 &&
+      !normalized.includes(meta.safeRowsPerPage)
+    ) {
+      normalized.push(meta.safeRowsPerPage);
+      normalized.sort((a, b) => a - b);
+    }
+    return normalized;
+  }, [paginationRowsPerPageOptions, options.selectAllRowsItem, meta.safeRowsPerPage]);
+
+  const buttonClassName = [
+    'rdt_paginationButton',
+    'app-data-table-pagination-btn',
+    isRtl && 'rdt_paginationButtonRTL',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const buttonStyle = paginationStyles?.pageButtonsStyle;
+
+  return (
+    <nav
+      className="rdt_pagination rdt_Pagination app-data-table-pagination"
+      aria-label={localization?.navigationAriaLabel ?? 'Table pagination'}
+      style={paginationStyles?.style}
+    >
+      <div className="app-data-table-pagination-meta">
+        {!options.noRowsPerPage && (
+          <div className="app-data-table-pagination-rows">
+            <label
+              htmlFor={selectId}
+              data-testid="table-pagination-rows-label"
+              className="rdt_paginationRowLabel app-data-table-pagination-row-label"
+            >
+              {options.rowsPerPageText}
+            </label>
+            <div className="rdt_selectWrapper app-data-table-pagination-select-wrap">
+              <select
+                id={selectId}
+                data-testid="table-pagination-rows-select"
+                className="rdt_selectControl app-data-table-pagination-select"
+                aria-label={options.rowsPerPageText}
+                value={String(meta.safeRowsPerPage)}
+                onChange={(event) => {
+                  const nextRowsPerPage = Number(event.target.value);
+                  if (Number.isFinite(nextRowsPerPage) && nextRowsPerPage > 0) {
+                    onChangeRowsPerPage(nextRowsPerPage, meta.safePage);
+                  }
+                }}
+              >
+                {rowOptions.map((option) => (
+                  <option key={option} value={String(option)}>
+                    {option}
+                  </option>
+                ))}
+                {options.selectAllRowsItem && meta.safeRowCount > 0 && (
+                  <option key="all" value={String(meta.safeRowCount)}>
+                    {options.selectAllRowsItemText}
+                  </option>
+                )}
+              </select>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                role="presentation"
+              >
+                <path d="M7 10L12 15L17 10" />
+              </svg>
+            </div>
+          </div>
+        )}
+
+        <span
+          data-testid="table-pagination-range"
+          className="rdt_paginationRange app-data-table-pagination-range"
+        >
+          {meta.rangeText}
+        </span>
+      </div>
+
+      <div className="rdt_paginationPageList app-data-table-pagination-controls">
+        <button
+          type="button"
+          data-testid="pagination-first-page"
+          aria-label={localization?.firstPageAriaLabel ?? 'First Page'}
+          aria-disabled={meta.isFirstPage}
+          disabled={meta.isFirstPage}
+          onClick={() => onChangePage(1, meta.safeRowCount)}
+          className={buttonClassName}
+          style={buttonStyle}
+        >
+          {icons.first}
+        </button>
+        <button
+          type="button"
+          data-testid="pagination-previous-page"
+          aria-label={localization?.previousPageAriaLabel ?? 'Previous Page'}
+          aria-disabled={meta.isFirstPage}
+          disabled={meta.isFirstPage}
+          onClick={() => onChangePage(Math.max(1, meta.safePage - 1), meta.safeRowCount)}
+          className={buttonClassName}
+          style={buttonStyle}
+        >
+          {icons.previous}
+        </button>
+        <button
+          type="button"
+          data-testid="pagination-next-page"
+          aria-label={localization?.nextPageAriaLabel ?? 'Next Page'}
+          aria-disabled={meta.isLastPage}
+          disabled={meta.isLastPage}
+          onClick={() =>
+            onChangePage(Math.min(meta.totalPages, meta.safePage + 1), meta.safeRowCount)
+          }
+          className={buttonClassName}
+          style={buttonStyle}
+        >
+          {icons.next}
+        </button>
+        <button
+          type="button"
+          data-testid="pagination-last-page"
+          aria-label={localization?.lastPageAriaLabel ?? 'Last Page'}
+          aria-disabled={meta.isLastPage}
+          disabled={meta.isLastPage}
+          onClick={() => onChangePage(meta.totalPages, meta.safeRowCount)}
+          className={buttonClassName}
+          style={buttonStyle}
+        >
+          {icons.last}
+        </button>
+      </div>
+    </nav>
+  );
+});
 
 function readDomThemeMode(): ThemeMode {
   if (typeof document === 'undefined') {
@@ -253,6 +514,7 @@ export function AppDataTable<T>(
     theme,
     customStyles,
     localization,
+    paginationComponent,
     paginationComponentOptions,
     noDataComponent,
     progressComponent,
@@ -521,17 +783,14 @@ export function AppDataTable<T>(
         },
         pageButtonsStyle: {
           borderRadius: '8px',
-          height: '32px',
-          width: '32px',
-          padding: '4px',
-          margin: '0 2px',
         },
       },
       noData: {
         style: {
           backgroundColor: isDark ? '#0f172a' : '#ffffff',
           color: isDark ? '#94a3b8' : '#64748b',
-          padding: '28px 16px',
+          justifyContent: 'flex-start',
+          padding: '0',
         },
       },
       progress: {
@@ -592,25 +851,28 @@ export function AppDataTable<T>(
 
   return (
     <div
-      className="w-full max-w-full min-w-0 overflow-hidden"
+      className="app-data-table w-full max-w-full min-w-0 overflow-hidden"
       data-color-mode={effectiveColorMode}
     >
-      <DataTable<T>
-        {...rest}
-        title={title}
-        ariaLabel={resolvedAriaLabel}
-        theme={theme ?? QLAOK_TABLE_THEME}
-        colorMode={effectiveColorMode}
-        customStyles={mergedStyles}
-        localization={mergedLocalization}
-        paginationComponentOptions={mergedPaginationOptions}
-        noDataComponent={noDataComponent ?? defaultNoData}
-        progressComponent={progressComponent ?? defaultProgress}
-        progressSkeleton={progressSkeleton}
-        responsive={responsive}
-        highlightOnHover={highlightOnHover}
-        persistTableHead={persistTableHead}
-      />
+      <AppDataTablePaginationStyleContext.Provider value={mergedStyles.pagination}>
+        <DataTable<T>
+          {...rest}
+          title={title}
+          ariaLabel={resolvedAriaLabel}
+          theme={theme ?? QLAOK_TABLE_THEME}
+          colorMode={effectiveColorMode}
+          customStyles={mergedStyles}
+          localization={mergedLocalization}
+          paginationComponent={paginationComponent ?? AppDataTablePagination}
+          paginationComponentOptions={mergedPaginationOptions}
+          noDataComponent={noDataComponent ?? defaultNoData}
+          progressComponent={progressComponent ?? defaultProgress}
+          progressSkeleton={progressSkeleton}
+          responsive={responsive}
+          highlightOnHover={highlightOnHover}
+          persistTableHead={persistTableHead}
+        />
+      </AppDataTablePaginationStyleContext.Provider>
     </div>
   );
 }

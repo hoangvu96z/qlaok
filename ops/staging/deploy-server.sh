@@ -7,7 +7,12 @@ if [[ ! "$deployment_sha" =~ ^[0-9a-f]{40}$ ]]; then
   exit 2
 fi
 
-app_root='/var/www/qlaok.vunph.io.vn'
+if [[ -r /etc/qlaok-staging/deploy.env ]]; then
+  [[ ! -L /etc/qlaok-staging/deploy.env && $(stat -c %u /etc/qlaok-staging/deploy.env) == 0 ]] || exit 2
+  (( (8#$(stat -c %a /etc/qlaok-staging/deploy.env) & 022) == 0 )) || exit 2
+  source /etc/qlaok-staging/deploy.env
+fi
+app_root="${QLAOK_STAGING_APP_ROOT:?Set QLAOK_STAGING_APP_ROOT in /etc/qlaok-staging/deploy.env}"
 cd "$app_root"
 
 git fetch --no-tags origin develop
@@ -38,4 +43,4 @@ for attempt in $(seq 1 30); do
 done
 
 PORT=3105 node scripts/check-order-realtime.mjs
-printf 'Deployed %s to qlaok.vunph.io.vn\n' "$(git rev-parse HEAD)"
+printf 'Deployed %s from %s\n' "$(git rev-parse HEAD)" "$app_root"

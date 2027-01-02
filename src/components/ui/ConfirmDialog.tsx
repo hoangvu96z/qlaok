@@ -81,8 +81,14 @@ export function ConfirmDialog({
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
+  const submittingRef = useRef(false);
+  const pointerDownOnBackdropRef = useRef(false);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
+  const reasonDefaultRef = useRef(reason?.defaultValue ?? '');
+  reasonDefaultRef.current = reason?.defaultValue ?? '';
+  const checkboxDefaultRef = useRef(Boolean(checkbox?.defaultChecked));
+  checkboxDefaultRef.current = Boolean(checkbox?.defaultChecked);
 
   const titleId = useId();
   const descId = useId();
@@ -92,13 +98,16 @@ export function ConfirmDialog({
   const [reasonText, setReasonText] = useState(reason?.defaultValue ?? '');
   const [checked, setChecked] = useState(Boolean(checkbox?.defaultChecked));
 
-  // Reset inputs every time the dialog opens.
+  // Reset inputs and guard refs every time the dialog opens or closes.
   useEffect(() => {
     if (open) {
-      setReasonText(reason?.defaultValue ?? '');
-      setChecked(Boolean(checkbox?.defaultChecked));
+      setReasonText(reasonDefaultRef.current);
+      setChecked(checkboxDefaultRef.current);
+      pointerDownOnBackdropRef.current = false;
+    } else {
+      submittingRef.current = false;
+      pointerDownOnBackdropRef.current = false;
     }
-    // Only reset on open transitions; option objects are recreated each render.
   }, [open]);
 
   useEffect(() => {
@@ -134,7 +143,7 @@ export function ConfirmDialog({
     if (!dialog) return;
     const handleCancel = (event: Event) => {
       event.preventDefault();
-      if (!pendingRef.current) onCancelRef.current();
+      if (!pendingRef.current && !submittingRef.current) onCancelRef.current();
     };
     dialog.addEventListener('cancel', handleCancel);
     return () => dialog.removeEventListener('cancel', handleCancel);
@@ -145,8 +154,18 @@ export function ConfirmDialog({
   const isDanger = variant === 'danger';
 
   const submit = () => {
-    if (pending || reasonMissing) return;
-    void onConfirm({ reason: trimmedReason, checked });
+    if (pending || pendingRef.current || submittingRef.current || reasonMissing) {
+      return;
+    }
+    submittingRef.current = true;
+    Promise.resolve(onConfirm({ reason: trimmedReason, checked })).finally(() => {
+      submittingRef.current = false;
+    });
+  };
+
+  const requestCancel = () => {
+    if (pending || pendingRef.current || submittingRef.current) return;
+    onCancel();
   };
 
   return (
@@ -156,11 +175,32 @@ export function ConfirmDialog({
       aria-describedby={description ? descId : undefined}
       aria-modal="true"
       data-testid="confirm-dialog"
-      onClick={(event) => {
-        // Backdrop click (the click target is the <dialog> itself, outside the panel).
-        if (event.target === dialogRef.current && !pending) onCancel();
+      onPointerDown={(event) => {
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const isOutside =
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom;
+        pointerDownOnBackdropRef.current =
+          event.target === dialog || isOutside;
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs"
+      onClick={(event) => {
+        // Backdrop click: require both press and release outside the panel so text-selection drags do not dismiss.
+        const pressedBackdrop = pointerDownOnBackdropRef.current;
+        pointerDownOnBackdropRef.current = false;
+        if (
+          event.target === dialogRef.current &&
+          (pressedBackdrop || event.detail === 0) &&
+          !pending &&
+          !submittingRef.current
+        ) {
+          onCancel();
+        }
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs"
     >
       {open && (
         <form
@@ -261,7 +301,7 @@ export function ConfirmDialog({
             <button
               ref={cancelRef}
               type="button"
-              onClick={onCancel}
+              onClick={requestCancel}
               disabled={pending}
               className="rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >

@@ -874,7 +874,7 @@ export default function DashboardSettingsPage() {
   return (
     <form
       onSubmit={handleSaveSettings}
-      className={`space-y-6 pb-12 transition-all duration-300 ${
+      className={`min-w-0 space-y-6 pb-12 transition-all duration-300 ${
         isPreviewSidebarOpen ? 'xl:pr-[385px]' : ''
       }`}
     >
@@ -944,7 +944,7 @@ export default function DashboardSettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-black text-white shadow-md hover:bg-emerald-500 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-2xl bg-emerald-700 px-5 py-2.5 text-xs font-black text-white shadow-md hover:bg-emerald-600 disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
             <span>
@@ -986,9 +986,9 @@ export default function DashboardSettingsPage() {
                 aria-controls={`settings-tabpanel-${tab.id}`}
                 tabIndex={isSelected ? 0 : -1}
                 onClick={() => handleSelectTab(tab.id)}
-                className={`shrink-0 inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+                className={`shrink-0 inline-flex min-h-9 items-center gap-2 rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700 ${
                   isSelected
-                    ? 'bg-emerald-600 text-white shadow-xs'
+                    ? 'bg-emerald-700 text-white shadow-xs'
                     : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
@@ -1012,7 +1012,7 @@ export default function DashboardSettingsPage() {
         role="tabpanel"
         aria-labelledby="settings-tab-store-info"
         hidden={activeTab !== 'store-info'}
-        className={activeTab === 'store-info' ? 'space-y-6 focus:outline-none' : 'hidden'}
+        className={activeTab === 'store-info' ? 'min-w-0 space-y-6 focus:outline-none' : 'hidden'}
       >
       {/* 2. Basic Store Identity, Logo & Cover Image */}
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
@@ -1025,10 +1025,11 @@ export default function DashboardSettingsPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="settings-store-name" className="block text-xs font-bold text-slate-700 mb-1">
               {tx('Tên cửa hàng *', 'Store name *')}
             </label>
             <input
+              id="settings-store-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -1037,10 +1038,11 @@ export default function DashboardSettingsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="settings-store-slug" className="block text-xs font-bold text-slate-700 mb-1">
               {tx('Đường dẫn QR (Slug) *', 'QR URL slug *')}
             </label>
             <input
+              id="settings-store-slug"
               type="text"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
@@ -1066,10 +1068,11 @@ export default function DashboardSettingsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="settings-store-vertical" className="block text-xs font-bold text-slate-700 mb-1">
               {tx('Loại hình kinh doanh', 'Business category')}
             </label>
             <select
+              id="settings-store-vertical"
               value={vertical}
               onChange={(e) => setVertical(e.target.value as BusinessVertical)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-900"
@@ -1098,10 +1101,11 @@ export default function DashboardSettingsPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="settings-store-tagline" className="block text-xs font-bold text-slate-700 mb-1">
               {tx('Câu giới thiệu ngắn', 'Short tagline')}
             </label>
             <input
+              id="settings-store-tagline"
               type="text"
               value={taglineVi}
               onChange={(e) => setTaglineVi(e.target.value)}
@@ -1109,10 +1113,11 @@ export default function DashboardSettingsPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="settings-store-description" className="block text-xs font-bold text-slate-700 mb-1">
               {tx('Mô tả chi tiết', 'Store description')}
             </label>
             <input
+              id="settings-store-description"
               type="text"
               value={descVi}
               onChange={(e) => setDescVi(e.target.value)}
@@ -1123,7 +1128,7 @@ export default function DashboardSettingsPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="settings-store-logo" className="block text-xs font-bold text-slate-700 mb-1">
               {tx('Logo quán', 'Store logo')}
             </label>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -1135,6 +1140,7 @@ export default function DashboardSettingsPage() {
                 />
               )}
               <input
+                id="settings-store-logo"
                 type="text"
                 value={logoUrl}
                 onChange={(e) => setLogoUrl(e.target.value)}
@@ -1147,7 +1153,7 @@ export default function DashboardSettingsPage() {
               <label
                 aria-busy={uploadingField !== null}
                 aria-disabled={uploadingField !== null}
-                className={`shrink-0 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200 ${
+                className={`shrink-0 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200 focus-within:ring-2 focus-within:ring-emerald-600 ${
                   uploadingField !== null
                     ? 'pointer-events-none cursor-wait opacity-60'
                     : 'cursor-pointer'
@@ -1168,9 +1174,10 @@ export default function DashboardSettingsPage() {
                 </span>
                 <input
                   type="file"
+                  aria-label={tx('Tải ảnh logo', 'Upload logo image')}
                   accept="image/*"
                   disabled={uploadingField !== null}
-                  className="hidden"
+                  className="sr-only"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
@@ -1182,7 +1189,7 @@ export default function DashboardSettingsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="settings-store-cover" className="block text-xs font-bold text-slate-700 mb-1">
               {tx('Ảnh bìa đầu trang', 'Cover photo')}
             </label>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -1194,6 +1201,7 @@ export default function DashboardSettingsPage() {
                 />
               )}
               <input
+                id="settings-store-cover"
                 type="text"
                 value={coverUrl}
                 onChange={(e) => setCoverUrl(e.target.value)}
@@ -1206,7 +1214,7 @@ export default function DashboardSettingsPage() {
               <label
                 aria-busy={uploadingField !== null}
                 aria-disabled={uploadingField !== null}
-                className={`shrink-0 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200 ${
+                className={`shrink-0 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200 focus-within:ring-2 focus-within:ring-emerald-600 ${
                   uploadingField !== null
                     ? 'pointer-events-none cursor-wait opacity-60'
                     : 'cursor-pointer'
@@ -1227,9 +1235,10 @@ export default function DashboardSettingsPage() {
                 </span>
                 <input
                   type="file"
+                  aria-label={tx('Tải ảnh bìa', 'Upload cover image')}
                   accept="image/*"
                   disabled={uploadingField !== null}
-                  className="hidden"
+                  className="sr-only"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
@@ -1254,10 +1263,11 @@ export default function DashboardSettingsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="settings-wifi-name" className="block text-xs font-bold text-slate-700 mb-1">
                 {tx('Tên Wi-Fi', 'Wi-Fi name')}
               </label>
               <input
+                id="settings-wifi-name"
                 type="text"
                 value={wifiSsid}
                 onChange={(e) => setWifiSsid(e.target.value)}
@@ -1266,10 +1276,11 @@ export default function DashboardSettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="settings-wifi-password" className="block text-xs font-bold text-slate-700 mb-1">
                 {tx('Mật khẩu Wi-Fi', 'Wi-Fi password')}
               </label>
               <input
+                id="settings-wifi-password"
                 type="text"
                 value={wifiPassword}
                 onChange={(e) => setWifiPassword(e.target.value)}
@@ -1351,10 +1362,11 @@ export default function DashboardSettingsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="settings-address" className="block text-xs font-bold text-slate-700 mb-1">
                 {tx('Địa chỉ cửa hàng', 'Street address')}
               </label>
               <input
+                id="settings-address"
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
@@ -1362,10 +1374,11 @@ export default function DashboardSettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="settings-city" className="block text-xs font-bold text-slate-700 mb-1">
                 {tx('Tỉnh / Thành phố', 'Province / City')}
               </label>
               <select
+                id="settings-city"
                 value={city}
                 onChange={(e) => {
                   setCity(e.target.value);
@@ -1394,10 +1407,11 @@ export default function DashboardSettingsPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="settings-phone" className="block text-xs font-bold text-slate-700 mb-1">
                 {tx('Điện thoại liên hệ', 'Contact phone')}
               </label>
               <input
+                id="settings-phone"
                 type="text"
                 value={phoneContact}
                 onChange={(e) => setPhoneContact(e.target.value)}
@@ -1405,10 +1419,11 @@ export default function DashboardSettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="settings-zalo" className="block text-xs font-bold text-slate-700 mb-1">
                 {tx('Số Zalo nhận đơn', 'Zalo phone for orders')}
               </label>
               <input
+                id="settings-zalo"
                 type="text"
                 value={zaloPhone}
                 onChange={(e) => setZaloPhone(e.target.value)}
@@ -1419,10 +1434,11 @@ export default function DashboardSettingsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="settings-google-maps" className="block text-xs font-bold text-slate-700 mb-1">
                 {tx('Link Google Maps chỉ đường', 'Google Maps directions URL')}
               </label>
               <input
+                id="settings-google-maps"
                 type="text"
                 value={googleMapsUrl}
                 onChange={(e) => setGoogleMapsUrl(e.target.value)}
@@ -1430,10 +1446,11 @@ export default function DashboardSettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="settings-google-review" className="block text-xs font-bold text-slate-700 mb-1">
                 {tx('Link đánh giá 5⭐ Google Maps', 'Google Maps 5⭐ review URL')}
               </label>
               <input
+                id="settings-google-review"
                 type="text"
                 value={googleReviewUrl}
                 onChange={(e) => setGoogleReviewUrl(e.target.value)}
@@ -1447,7 +1464,7 @@ export default function DashboardSettingsPage() {
       {/* 5. 7-Day Opening Hours */}
       <div
         id="opening-hours-settings"
-        className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4"
+        className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
@@ -1594,10 +1611,11 @@ export default function DashboardSettingsPage() {
             {/* Custom Color Picker Circle */}
             <label
               title={tx('Tự chọn mã màu bất kỳ', 'Pick any custom color')}
-              className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-slate-50 hover:border-slate-500"
+              className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-slate-50 hover:border-slate-500 focus-within:ring-2 focus-within:ring-emerald-600"
             >
               <input
                 type="color"
+                aria-label={tx('Chọn màu chủ đạo', 'Choose primary color')}
                 value={primaryColor}
                 onChange={(e) => setPrimaryColor(e.target.value)}
                 className="sr-only"
@@ -1696,6 +1714,7 @@ export default function DashboardSettingsPage() {
               <ImageIcon className="h-4 w-4 text-slate-400 shrink-0" />
               <input
                 type="text"
+                aria-label={tx('Đường dẫn ảnh nền', 'Background image URL')}
                 value={backgroundImageUrl}
                 onChange={(e) => setBackgroundImageUrl(e.target.value)}
                 placeholder={tx(
@@ -1707,7 +1726,7 @@ export default function DashboardSettingsPage() {
               <label
                 aria-busy={uploadingField !== null}
                 aria-disabled={uploadingField !== null}
-                className={`shrink-0 inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 ${
+                className={`shrink-0 inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 focus-within:ring-2 focus-within:ring-emerald-600 ${
                   uploadingField !== null
                     ? 'pointer-events-none cursor-wait opacity-60'
                     : 'cursor-pointer'
@@ -1728,9 +1747,10 @@ export default function DashboardSettingsPage() {
                 </span>
                 <input
                   type="file"
+                  aria-label={tx('Tải ảnh nền', 'Upload background image')}
                   accept="image/*"
                   disabled={uploadingField !== null}
-                  className="hidden"
+                  className="sr-only"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
@@ -1750,6 +1770,7 @@ export default function DashboardSettingsPage() {
               </span>
               <input
                 type="range"
+                aria-label={tx('Độ tối lớp phủ', 'Overlay darkness')}
                 min="0.35"
                 max="0.9"
                 step="0.05"
@@ -1875,7 +1896,7 @@ export default function DashboardSettingsPage() {
                     feature: 'custom_theme',
                   })
                 }
-                className="rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-black text-white hover:bg-amber-700"
+                className="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 hover:bg-amber-300"
               >
                 {tx('Xem gói Basic', 'View the Basic plan')}
               </button>
@@ -1932,7 +1953,7 @@ export default function DashboardSettingsPage() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-white">
               <QrCode className="h-5 w-5" />
             </div>
             <div>
@@ -2048,10 +2069,11 @@ export default function DashboardSettingsPage() {
               <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="settings-payment-bank" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx('Ngân hàng nhận tiền *', 'Receiving bank *')}
                     </label>
                     <select
+                      id="settings-payment-bank"
                       value={paymentConfig.bankId || 'MB'}
                       onChange={(e) => {
                         const code = e.target.value;
@@ -2073,10 +2095,11 @@ export default function DashboardSettingsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="settings-payment-account" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx('Số tài khoản ngân hàng *', 'Bank account number *')}
                     </label>
                     <input
+                      id="settings-payment-account"
                       type="text"
                       value={paymentConfig.accountNumber || ''}
                       onChange={(e) =>
@@ -2096,13 +2119,14 @@ export default function DashboardSettingsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="settings-payment-holder" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx(
                         'Tên chủ tài khoản (không dấu) *',
                         'Account holder name (no accents) *'
                       )}
                     </label>
                     <input
+                      id="settings-payment-holder"
                       type="text"
                       value={paymentConfig.accountName || ''}
                       onChange={(e) =>
@@ -2117,13 +2141,14 @@ export default function DashboardSettingsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="settings-payment-prefix" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx(
                         'Tiền tố nội dung chuyển khoản',
                         'Transfer memo prefix'
                       )}
                     </label>
                     <input
+                      id="settings-payment-prefix"
                       type="text"
                       value={paymentConfig.transferPrefix || 'QLAOK'}
                       onChange={(e) =>
@@ -2155,7 +2180,7 @@ export default function DashboardSettingsPage() {
             ) : (
               <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label htmlFor="settings-payment-qr-url" className="block text-xs font-bold text-slate-700 mb-1.5">
                     {tx(
                       'Tải lên hoặc dán link ảnh mã QR của quán (Ngân hàng / MoMo / ZaloPay) *',
                       'Upload or paste your QR image URL (Bank / MoMo / ZaloPay) *'
@@ -2163,6 +2188,7 @@ export default function DashboardSettingsPage() {
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
+                      id="settings-payment-qr-url"
                       type="text"
                       value={paymentConfig.customQrUrl || ''}
                       onChange={(e) =>
@@ -2180,7 +2206,7 @@ export default function DashboardSettingsPage() {
                     <label
                       aria-busy={uploadingField !== null}
                       aria-disabled={uploadingField !== null}
-                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white hover:bg-emerald-500 ${
+                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-black text-white hover:bg-emerald-800 focus-within:ring-2 focus-within:ring-emerald-600 ${
                         uploadingField !== null
                           ? 'pointer-events-none cursor-wait opacity-60'
                           : 'cursor-pointer'
@@ -2201,9 +2227,10 @@ export default function DashboardSettingsPage() {
                       </span>
                       <input
                         type="file"
+                        aria-label={tx('Tải ảnh QR thanh toán', 'Upload payment QR image')}
                         accept="image/*"
                         disabled={uploadingField !== null}
-                        className="hidden"
+                        className="sr-only"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
@@ -2224,10 +2251,11 @@ export default function DashboardSettingsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="settings-wallet-name" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx('Tên Ngân hàng / Ví', 'Bank / Wallet name')}
                     </label>
                     <input
+                      id="settings-wallet-name"
                       type="text"
                       value={paymentConfig.bankName || ''}
                       onChange={(e) =>
@@ -2241,10 +2269,11 @@ export default function DashboardSettingsPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="settings-wallet-account" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx('Số tài khoản / SĐT Ví', 'Account / Wallet number')}
                     </label>
                     <input
+                      id="settings-wallet-account"
                       type="text"
                       value={paymentConfig.accountNumber || ''}
                       onChange={(e) =>
@@ -2258,10 +2287,11 @@ export default function DashboardSettingsPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="settings-wallet-holder" className="block text-xs font-bold text-slate-700 mb-1">
                       {tx('Tên chủ tài khoản', 'Account holder')}
                     </label>
                     <input
+                      id="settings-wallet-holder"
                       type="text"
                       value={paymentConfig.accountName || ''}
                       onChange={(e) =>
@@ -2290,11 +2320,28 @@ export default function DashboardSettingsPage() {
             </span>
 
             <div className="rounded-2xl border-2 border-emerald-500/40 bg-white p-3 shadow-sm">
-              <img
-                src={liveQrPreview.qrImageUrl}
-                alt={tx('Mã QR thanh toán', 'Payment QR')}
-                className="h-48 w-48 object-contain mx-auto"
-              />
+              {liveQrPreview.isConfigured && liveQrPreview.qrImageUrl ? (
+                <img
+                  src={liveQrPreview.qrImageUrl}
+                  alt={tx('Mã QR thanh toán', 'Payment QR')}
+                  className="h-48 w-48 object-contain mx-auto"
+                  data-testid="payment-qr-preview-image"
+                />
+              ) : (
+                <div
+                  role="status"
+                  data-testid="payment-qr-preview-placeholder"
+                  className="flex h-48 w-48 flex-col items-center justify-center gap-2 rounded-xl bg-slate-50 px-4 text-center text-xs font-semibold text-slate-500"
+                >
+                  <QrCode className="h-8 w-8 text-slate-400" aria-hidden="true" />
+                  <span>
+                    {tx(
+                      'Nhập thông tin tài khoản hoặc thêm ảnh QR tùy chỉnh để xem trước.',
+                      'Enter bank account details or add a custom QR image to preview it.'
+                    )}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-0.5 text-xs">
@@ -2430,6 +2477,8 @@ export default function DashboardSettingsPage() {
       {/* Right Preview Sidebar Live Smartphone Viewer */}
       <RightPreviewSidebar
         shop={previewShop}
+        savedSlug={activeShop.slug}
+        savedShopName={activeShop.name}
         items={shopItems}
         isOpen={isPreviewSidebarOpen}
         onToggle={togglePreviewSidebar}

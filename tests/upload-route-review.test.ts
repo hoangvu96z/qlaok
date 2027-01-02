@@ -1378,3 +1378,129 @@ test('POST /api/upload sanitizes and bounds long or degenerate fileName values b
     delete globalThis.__uploadRouteTestHooks;
   }
 });
+
+test('POST /api/upload returns 400 UPLOAD_INVALID_PAYLOAD for malformed, empty, and non-object JSON without invoking storage or logging payload', async () => {
+  let storageCalls = 0;
+  const loggedArgs: string[] = [];
+  const originalLog = console.log;
+  const originalWarn = console.warn;
+  const originalError = console.error;
+
+  const captureLog = (...args: unknown[]) => {
+    loggedArgs.push(args.map((arg) => String(arg)).join(' '));
+  };
+
+  console.log = captureLog;
+  console.warn = captureLog;
+  console.error = captureLog;
+
+  try {
+    globalThis.__uploadRouteTestHooks = {
+      isGarageConfigured: () => true,
+      isR2Configured: () => true,
+      garageUploader: async () => {
+        storageCalls += 1;
+        return 'https://s3.vunph.click/media/never.webp';
+      },
+      r2Uploader: async () => {
+        storageCalls += 1;
+        return 'https://cdn.example.test/never.webp';
+      },
+      garagePresigned: async () => {
+        storageCalls += 1;
+        return {
+          uploadUrl: 'https://s3.vunph.click/qlaok-media/never',
+          publicUrl: 'https://s3.vunph.click/media/never',
+        };
+      },
+      r2Presigned: async () => {
+        storageCalls += 1;
+        return {
+          uploadUrl: 'https://r2.example.test/never',
+          publicUrl: 'https://cdn.example.test/never',
+        };
+      },
+    };
+
+    const secretMarker = 'SECRET_UPLOAD_PAYLOAD_MARKER';
+    const invalidBodies: Array<{
+      label: string;
+      body?: BodyInit;
+      headers?: Record<string, string>;
+    }> = [
+      { label: 'missing body' },
+      { label: 'empty string', body: '' },
+      { label: 'whitespace only', body: '   \n\t  ' },
+      { label: 'malformed json', body: `{"fileName":"${secretMarker}"` },
+      { label: 'trailing garbage', body: `{"fileName":"${secretMarker}"}}` },
+      { label: 'invalid utf-8', body: new Uint8Array([0xff, 0xfe, 0xfd]) },
+      { label: 'json null', body: 'null' },
+      { label: 'json boolean', body: 'true' },
+      { label: 'json number', body: '42' },
+      { label: 'json string', body: `"${secretMarker}"` },
+      { label: 'json array', body: `["${secretMarker}"]` },
+      {
+        label: 'invalid content-length header',
+        body: '{}',
+        headers: { 'Content-Length': 'not-a-number' },
+      },
+    ];
+
+    for (const testCase of invalidBodies) {
+      const req = new Request('http://localhost/api/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${validOwnerToken}`,
+          ...(testCase.headers || {}),
+        },
+        ...(testCase.body !== undefined ? { body: testCase.body } : {}),
+      });
+
+      const res = await POST(req);
+      assert.equal(
+        res.status,
+        400,
+        `Expected 400 for ${testCase.label}, got ${res.status}`
+      );
+      assert.deepEqual(await res.json(), {
+        error: 'Invalid JSON payload',
+        code: 'UPLOAD_INVALID_PAYLOAD',
+      });
+    }
+
+    assert.equal(storageCalls, 0);
+    assert.equal(
+      loggedArgs.some((entry) => entry.includes(secretMarker)),
+      false,
+      'Upload route must never log request payload'
+    );
+
+    // Auth and role checks still execute before body parsing
+    const anonMalformed = await POST(
+      new Request('http://localhost/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{bad',
+      })
+    );
+    assert.equal(anonMalformed.status, 401);
+
+    const staffMalformed = await POST(
+      new Request('http://localhost/api/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: '{bad',
+      })
+    );
+    assert.equal(staffMalformed.status, 403);
+  } finally {
+    console.log = originalLog;
+    console.warn = originalWarn;
+    console.error = originalError;
+    delete globalThis.__uploadRouteTestHooks;
+  }
+});

@@ -10,48 +10,24 @@ import {
   countDaysInclusive,
 } from '@/lib/date-utils';
 
+export const HALF_HOUR_TIME_OPTIONS_24H: string[] = Array.from(
+  { length: 48 },
+  (_, index) => {
+    const hour = String(Math.floor(index / 2)).padStart(2, '0');
+    const minute = index % 2 === 0 ? '00' : '30';
+    return `${hour}:${minute}`;
+  }
+);
+
 export const TIME_OPTIONS_24H: string[] = [
-  '00:00',
-  '05:00',
-  '05:30',
-  '06:00',
-  '06:30',
-  '07:00',
-  '07:30',
-  '08:00',
-  '08:30',
-  '09:00',
-  '09:30',
-  '10:00',
-  '10:30',
-  '11:00',
-  '11:30',
-  '12:00',
-  '12:30',
-  '13:00',
-  '13:30',
-  '14:00',
-  '14:30',
-  '15:00',
-  '15:30',
-  '16:00',
-  '16:30',
-  '17:00',
-  '17:30',
-  '18:00',
-  '18:30',
-  '19:00',
-  '19:30',
-  '20:00',
-  '20:30',
-  '21:00',
-  '21:30',
-  '22:00',
-  '22:30',
-  '23:00',
-  '23:30',
+  ...HALF_HOUR_TIME_OPTIONS_24H,
   '23:59',
 ];
+
+function isOvernightSchedule(open: string, close: string): boolean {
+  const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  return timePattern.test(open) && timePattern.test(close) && close < open;
+}
 
 export const DAYS_OF_WEEK_LIST: {
   key: keyof OpeningHours;
@@ -72,18 +48,20 @@ const EN_WEEKDAYS: Record<keyof OpeningHours, string> = {
 };
 
 /**
- * Compact 24-hour time dropdown that never overflows card containers
+ * Compact 24-hour time dropdown that adapts cleanly to container width without clipping values
  */
 export function TimeSelect24h({
   value,
   onChange,
   label,
   className = '',
+  testId,
 }: {
   value: string;
   onChange: (nextTime: string) => void;
   label?: string;
   className?: string;
+  testId?: string;
 }) {
   const normalized = value?.trim() || '08:00';
   const options = TIME_OPTIONS_24H.includes(normalized)
@@ -93,17 +71,21 @@ export function TimeSelect24h({
   return (
     <div className={`min-w-0 flex-1 ${className}`}>
       {label && (
-        <span className="block text-[10px] font-bold text-slate-500 mb-1">
+        <span className="block text-[10px] font-bold text-slate-500 mb-1 truncate">
           {label}
         </span>
       )}
-      <div className="relative flex items-center">
-        <Clock className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-emerald-600" />
+      <div className="relative flex items-center min-w-0">
+        <Clock
+          aria-hidden="true"
+          className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-emerald-600"
+        />
         <select
+          data-testid={testId}
           aria-label={label}
           value={normalized}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full appearance-none rounded-xl border border-slate-200 bg-white pl-7 pr-6 py-1.5 text-xs font-extrabold text-slate-900 shadow-2xs focus:border-emerald-500 focus:outline-none cursor-pointer"
+          className="w-full min-w-0 appearance-none rounded-xl border border-slate-200 bg-white pl-7 pr-5 py-1.5 text-xs font-extrabold tabular-nums text-slate-900 shadow-2xs focus:border-emerald-500 focus:outline-none cursor-pointer"
         >
           {options.map((t) => (
             <option key={t} value={t}>
@@ -111,7 +93,10 @@ export function TimeSelect24h({
             </option>
           ))}
         </select>
-        <span className="pointer-events-none absolute right-2 text-[10px] font-bold text-slate-400">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-1.5 text-[10px] font-bold text-slate-400"
+        >
           ▾
         </span>
       </div>
@@ -152,7 +137,7 @@ export function WeeklyOpeningHoursPicker({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="opening-hours-container min-w-0 w-full space-y-4">
       {/* Quick 1-Tap Presets Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50 p-3">
         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -193,8 +178,11 @@ export function WeeklyOpeningHoursPicker({
         </div>
       </div>
 
-      {/* 7-Day Grid (Clean 3-col on desktop so inputs have plenty of breathing room) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {/* 7-Day Container-Adaptive Grid (1 col <540px, 2 cols 540–819px, 3 cols >=820px) */}
+      <div
+        data-testid="opening-hours-days-grid"
+        className="opening-hours-grid"
+      >
         {DAYS_OF_WEEK_LIST.map(({ key, label }) => {
           const sched = openingHours[key] || {
             open: '08:00',
@@ -202,18 +190,20 @@ export function WeeklyOpeningHoursPicker({
             closed: false,
           };
           const isOpen = !sched.closed;
+          const overnight = isOpen && isOvernightSchedule(sched.open, sched.close);
 
           return (
             <div
               key={key}
-              className={`rounded-2xl border p-3.5 transition-all ${
+              data-testid={`opening-hours-day-${key}`}
+              className={`opening-hours-day-card min-w-0 rounded-2xl border p-3 transition-all ${
                 isOpen
                   ? 'border-slate-200 bg-slate-50/70'
                   : 'border-slate-200/60 bg-slate-100/60 opacity-75'
               }`}
             >
               <div className="flex items-center justify-between gap-2 mb-2.5">
-                <span className="text-xs font-extrabold text-slate-900">
+                <span className="text-xs font-extrabold text-slate-900 truncate">
                   {tx(label, EN_WEEKDAYS[key])}
                 </span>
 
@@ -228,7 +218,7 @@ export function WeeklyOpeningHoursPicker({
                       [key]: { ...sched, closed: isOpen },
                     })
                   }
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold transition ${
                     isOpen
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                       : 'bg-slate-200 text-slate-600'
@@ -244,30 +234,48 @@ export function WeeklyOpeningHoursPicker({
               </div>
 
               {isOpen ? (
-                <div className="flex items-center gap-2">
-                  <TimeSelect24h
-                    label={tx('Giờ mở', 'Opens')}
-                    value={sched.open}
-                    onChange={(nextOpen) =>
-                      onChange({
-                        ...openingHours,
-                        [key]: { ...sched, open: nextOpen },
-                      })
-                    }
-                  />
-                  <span className="text-xs font-black text-slate-400 shrink-0">
-                    →
-                  </span>
-                  <TimeSelect24h
-                    label={tx('Giờ đóng', 'Closes')}
-                    value={sched.close}
-                    onChange={(nextClose) =>
-                      onChange({
-                        ...openingHours,
-                        [key]: { ...sched, close: nextClose },
-                      })
-                    }
-                  />
+                <div className="space-y-1.5">
+                  <div className="opening-hours-time-row">
+                    <TimeSelect24h
+                      label={tx('Giờ mở', 'Opens')}
+                      value={sched.open}
+                      testId={`opening-hours-open-${key}`}
+                      onChange={(nextOpen) =>
+                        onChange({
+                          ...openingHours,
+                          [key]: { ...sched, open: nextOpen },
+                        })
+                      }
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="opening-hours-time-arrow pt-4 text-xs font-black text-slate-400 shrink-0"
+                    >
+                      →
+                    </span>
+                    <TimeSelect24h
+                      label={tx('Giờ đóng', 'Closes')}
+                      value={sched.close}
+                      testId={`opening-hours-close-${key}`}
+                      onChange={(nextClose) =>
+                        onChange({
+                          ...openingHours,
+                          [key]: { ...sched, close: nextClose },
+                        })
+                      }
+                    />
+                  </div>
+                  {overnight && (
+                    <p
+                      data-testid={`opening-hours-overnight-${key}`}
+                      className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300"
+                    >
+                      {tx(
+                        'Qua đêm (đóng cửa rạng sáng hôm sau)',
+                        'Overnight (closes next morning)'
+                      )}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-white/60 py-1.5 text-center text-[11px] font-semibold text-slate-500">
@@ -437,22 +445,29 @@ export function FlashSaleSchedulePicker({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <TimeSelect24h
-            label={tx('Bắt đầu', 'Starts')}
-            value={startTime}
-            onChange={(nextStart) =>
-              onChange({ ...flashSale, startTime: nextStart })
-            }
-          />
-          <span className="pt-4 text-xs font-black text-slate-400">→</span>
-          <TimeSelect24h
-            label={tx('Kết thúc', 'Ends')}
-            value={endTime}
-            onChange={(nextEnd) =>
-              onChange({ ...flashSale, endTime: nextEnd })
-            }
-          />
+        <div className="opening-hours-day-card">
+          <div className="opening-hours-time-row">
+            <TimeSelect24h
+              label={tx('Bắt đầu', 'Starts')}
+              value={startTime}
+              onChange={(nextStart) =>
+                onChange({ ...flashSale, startTime: nextStart })
+              }
+            />
+            <span
+              aria-hidden="true"
+              className="opening-hours-time-arrow pt-4 text-xs font-black text-slate-400 shrink-0"
+            >
+              →
+            </span>
+            <TimeSelect24h
+              label={tx('Kết thúc', 'Ends')}
+              value={endTime}
+              onChange={(nextEnd) =>
+                onChange({ ...flashSale, endTime: nextEnd })
+              }
+            />
+          </div>
         </div>
       </div>
     </div>

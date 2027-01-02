@@ -477,7 +477,8 @@ export async function sendAuthEmail(params: {
   if (customSender) {
     const fallbackFrom =
       params.smtpConfig?.from ??
-      `"${DEFAULT_FROM_NAME}" <no-reply@qlaok.vunph.click>`;
+      (params.env ?? process.env).SMTP_FROM?.trim() ??
+      `"${DEFAULT_FROM_NAME}" <no-reply@example.invalid>`;
     const payload: AuthEmailSendPayload = {
       to: rawTo,
       from: fallbackFrom,

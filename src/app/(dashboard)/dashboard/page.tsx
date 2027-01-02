@@ -754,7 +754,7 @@ export default function DashboardOverviewPage() {
           <p className="text-xs sm:text-sm text-emerald-100">
             {tx('Đường dẫn QR:', 'QR link:')}{' '}
             <code className="rounded bg-black/30 px-2 py-0.5 font-mono text-amber-300">
-              qlaok.vn/s/{activeShop.slug}
+              /s/{activeShop.slug}
             </code>
           </p>
         </div>

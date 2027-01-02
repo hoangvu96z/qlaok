@@ -33,6 +33,7 @@ import {
 import { FlagIcon } from '@/components/ui/FlagIcon';
 import { StorefrontProductImage } from '@/components/storefront/StorefrontProductImage';
 import { copyText } from '@/lib/copy-text';
+import { getFlashSaleRemainingSeconds, getItemFlashSalePrice, isFlashSaleActiveNow } from '@/lib/order-pricing';
 import {
   getAccessibleAccentTextColors,
   getContrastTextColor,
@@ -109,7 +110,8 @@ export function getStorefrontBackgroundProps(shop: Shop): {
  */
 export function getItemEffectivePrice(
   item: CatalogItem,
-  shop?: Shop | null
+  shop?: Shop | null,
+  now?: Date
 ): {
   finalPrice: number;
   originalPrice: number | null;
@@ -131,19 +133,8 @@ export function getItemEffectivePrice(
 
   // 1. Check active Flash Sale first
   const fs = shop.theme_config?.flashSale;
-  if (
-    fs?.enabled &&
-    fs.discountValue > 0 &&
-    Array.isArray(fs.itemIds) &&
-    fs.itemIds.includes(item.id)
-  ) {
-    const discounted =
-      fs.discountType === 'percent'
-        ? Math.max(
-            0,
-            Math.round((basePrice * (100 - Math.min(fs.discountValue, 95))) / 100)
-          )
-        : Math.max(0, basePrice - fs.discountValue);
+  const flashPrice = getItemFlashSalePrice(item, fs, now);
+  if (fs && flashPrice.isFlashSaleApplied) {
 
     const badge =
       fs.discountType === 'percent'
@@ -151,7 +142,7 @@ export function getItemEffectivePrice(
         : `⚡ -${Math.round(fs.discountValue / 1000)}k`;
 
     return {
-      finalPrice: discounted,
+      finalPrice: flashPrice.effectivePrice,
       originalPrice: basePrice,
       discountBadge: badge,
       isFlashSale: true,
@@ -745,62 +736,32 @@ export function StorefrontFlashSaleSection({
   onQuickAdd?: (item: CatalogItem, e: React.MouseEvent) => void;
 }) {
   const flashSale = shop.theme_config?.flashSale;
-  const [timeLeft, setTimeLeft] = useState({
-    d: 0,
-    h: '02',
-    m: '45',
-    s: '18',
-  });
+  const [clock, setClock] = useState<number | null>(null);
 
   useEffect(() => {
     if (!flashSale?.enabled) return;
-
-    const updateTimer = () => {
-      const now = new Date();
-      const endStr = flashSale.endTime || '23:59';
-      const [endH, endM] = endStr.split(':').map((n) => parseInt(n, 10) || 0);
-      const target = new Date();
-
-      if (flashSale.endDate) {
-        const [y, mo, da] = flashSale.endDate
-          .split('-')
-          .map((n) => parseInt(n, 10));
-        if (y && mo && da) {
-          target.setFullYear(y, mo - 1, da);
-        }
-      }
-
-      target.setHours(endH, endM, 59, 999);
-      if (target.getTime() <= now.getTime()) {
-        target.setDate(now.getDate() + 1);
-      }
-
-      const diffSec = Math.max(
-        0,
-        Math.floor((target.getTime() - now.getTime()) / 1000)
-      );
-      const d = Math.floor(diffSec / 86400);
-      const h = String(Math.floor((diffSec % 86400) / 3600)).padStart(2, '0');
-      const m = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
-      const s = String(diffSec % 60).padStart(2, '0');
-      setTimeLeft({ d, h, m, s });
-    };
-
+    const updateTimer = () => setClock(Date.now());
     updateTimer();
     const timer = setInterval(updateTimer, 1000);
     return () => clearInterval(timer);
-  }, [flashSale?.enabled, flashSale?.endDate, flashSale?.endTime]);
+  }, [flashSale?.enabled]);
 
-  if (
-    !flashSale ||
-    !flashSale.enabled ||
-    !Array.isArray(flashSale.itemIds) ||
-    flashSale.itemIds.length === 0
-  ) {
-    return null;
-  }
+  const now = clock === null ? new Date() : new Date(clock);
+  if (!flashSale || !isFlashSaleActiveNow(flashSale, now)) return null;
+  const remaining = clock === null ? null : getFlashSaleRemainingSeconds(flashSale, now);
+  const timeLeft = remaining === null ? null : {
+    d: Math.floor(remaining / 86400),
+    h: String(Math.floor((remaining % 86400) / 3600)).padStart(2, '0'),
+    m: String(Math.floor((remaining % 3600) / 60)).padStart(2, '0'),
+    s: String(remaining % 60).padStart(2, '0'),
+  };
 
-  const flashItems = items.filter((i) => flashSale.itemIds.includes(i.id));
+  const targetIds = flashSale.itemIds?.length
+    ? flashSale.itemIds
+    : flashSale.selectedItemIds || [];
+  const flashItems = targetIds.length
+    ? items.filter((item) => targetIds.includes(item.id))
+    : items;
   if (flashItems.length === 0) return null;
 
   const pt = PROMO_LOCALE_TEXT[locale] || PROMO_LOCALE_TEXT.vi;
@@ -858,7 +819,7 @@ export function StorefrontFlashSaleSection({
         </div>
 
         {/* Countdown Clock */}
-        <div className="flex items-center gap-1 text-xs font-black">
+        {timeLeft && <div className="flex items-center gap-1 text-xs font-black">
           <Clock className="h-3.5 w-3.5 text-amber-200 mr-0.5" />
           {timeLeft.d > 0 && (
             <>
@@ -880,7 +841,7 @@ export function StorefrontFlashSaleSection({
           <span className="rounded-lg bg-slate-950/80 px-1.5 py-1 text-[11px] font-mono text-amber-300">
             {timeLeft.s}
           </span>
-        </div>
+        </div>}
       </div>
 
       {/* Horizontal Flash Sale Items Strip */}

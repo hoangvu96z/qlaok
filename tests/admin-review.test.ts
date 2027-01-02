@@ -1256,6 +1256,10 @@ test('ensureSupabaseReadyAndSeeded and /api/health never auto-seed demo shops in
       path.join(originalCwd, 'src/app/(admin)/admin/page.tsx'),
       'utf8'
     );
+    const adminSystemHealthSource = fs.readFileSync(
+      path.join(originalCwd, 'src/components/admin/AdminSystemHealthSection.tsx'),
+      'utf8'
+    );
     assert.match(
       adminPageSource,
       /const canReseedDemoData =\s*process\.env\.NODE_ENV !== 'production' &&\s*data\?\.systemHealth\?\.demoReseedAllowed !== false/,
@@ -1263,8 +1267,13 @@ test('ensureSupabaseReadyAndSeeded and /api/health never auto-seed demo shops in
     );
     assert.match(
       adminPageSource,
+      /<AdminSystemHealthSection[\s\S]*?canReseedDemoData=\{canReseedDemoData\}[\s\S]*?onReseedDemoData=\{\(\) => \{\s*if \(!canReseedDemoData\) return;/,
+      'Admin page must pass and recheck the authoritative demo reseed gate'
+    );
+    assert.match(
+      adminSystemHealthSource,
       /disabled=\{actionBusy \|\| !canReseedDemoData\}/,
-      'Admin UI reseed button must be disabled when canReseedDemoData is false'
+      'Admin System Health reseed button must be disabled when canReseedDemoData is false'
     );
   } finally {
     (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;

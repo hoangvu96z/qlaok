@@ -4,6 +4,17 @@ import { resolveMobileApiBaseUrl } from '../src/lib/api-base-url.ts';
 
 const productionApiUrl = 'https://api.qlaok.example';
 
+test('production requires a configured HTTPS API origin', () => {
+  for (const url of ['', 'http://api.example.test', 'not-a-url']) {
+    assert.throws(() => resolveMobileApiBaseUrl({
+      envUrl: url,
+      isDev: false,
+      platform: 'ios',
+      productionApiUrl: url,
+    }), /EXPO_PUBLIC_API_URL/);
+  }
+});
+
 test('production API URLs require HTTPS and fall back safely for HTTP overrides', () => {
   assert.equal(
     resolveMobileApiBaseUrl({

@@ -13,6 +13,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -564,6 +565,8 @@ export const StaffWorkspace = memo(function StaffWorkspace({
   apiClient = staffApi,
 }: StaffWorkspaceProps) {
   const { tb } = useMobileI18n();
+  const { width } = useWindowDimensions();
+  const compactHeader = width < 380;
   const tbRef = useRef(tb);
   tbRef.current = tb;
 
@@ -676,7 +679,7 @@ export const StaffWorkspace = memo(function StaffWorkspace({
       <StatusBar style="dark" />
 
       {/* Staff Identity & Fixed Shop Header */}
-      <View testID="staff-workspace-header" style={wsStyles.topIdentityBar}>
+      <View testID="staff-workspace-header" style={[wsStyles.topIdentityBar, compactHeader && wsStyles.topIdentityBarCompact]}>
         <View style={wsStyles.identityLeft}>
           <View style={wsStyles.rolePill}>
             <Ionicons name="id-card-outline" size={13} color="#065f46" />
@@ -695,7 +698,7 @@ export const StaffWorkspace = memo(function StaffWorkspace({
           </View>
         </View>
 
-        <View style={wsStyles.headerActions}>
+        <View style={[wsStyles.headerActions, compactHeader && wsStyles.headerActionsCompact]}>
           <MobileLanguageSwitcher variant="compact" />
 
           {canCreateOrders && (
@@ -903,6 +906,10 @@ const wsStyles = StyleSheet.create({
     borderBottomColor: '#e2e8f0',
     gap: 8,
   },
+  topIdentityBarCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
   identityLeft: {
     flex: 1,
     flexDirection: 'row',
@@ -948,6 +955,9 @@ const wsStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  headerActionsCompact: {
+    justifyContent: 'flex-end',
   },
   iconBtn: {
     padding: 7,

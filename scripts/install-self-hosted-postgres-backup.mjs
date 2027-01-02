@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DEFAULT_APP_ROOT = '/var/www/qlaok.vunph.click';
+const DEFAULT_APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Keep this aligned with scripts/migrate-self-hosted.mjs's database fallback.
 const DEFAULT_DATABASE_NAME = 'qlaok';
 const DEFAULT_BACKUP_DIR = '/var/backups/qlaok/postgres';
@@ -226,12 +226,15 @@ function ensureBackupConfig(configPath, databaseName, backupDir, fsImpl, spawnIm
   }
 }
 
-function installUnit(sourcePath, destinationPath, fsImpl, spawnImpl) {
+function installUnit(sourcePath, destinationPath, fsImpl, spawnImpl, appRoot) {
   const sourceStats = fsImpl.lstatSync(sourcePath);
   if (!sourceStats.isFile() || sourceStats.isSymbolicLink()) {
     throw new Error('A systemd unit source is not a regular file.');
   }
-  const content = fsImpl.readFileSync(sourcePath);
+  const source = fsImpl.readFileSync(sourcePath);
+  const content = appRoot
+    ? Buffer.from(source.toString('utf8').replaceAll('@QLAOK_APP_ROOT@', appRoot))
+    : source;
   let destinationStats;
   try {
     destinationStats = fsImpl.lstatSync(destinationPath);
@@ -334,6 +337,9 @@ export function installSelfHostedPostgresBackup({
 } = {}) {
   if (!isRoot) throw new Error('Backup timer installer must run as root.');
   if (!path.isAbsolute(backupDir)) throw new Error('Backup destination must be absolute.');
+  if (!path.isAbsolute(appRoot) || !/^\/[A-Za-z0-9_./-]+$/.test(appRoot) || path.normalize(appRoot) !== appRoot) {
+    throw new Error('Application root must be a normalized absolute path without systemd special characters.');
+  }
 
   const runtimeDatabaseName = readRuntimeDatabaseName(
     path.join(appRoot, '.env.local'),
@@ -352,7 +358,8 @@ export function installSelfHostedPostgresBackup({
     path.join(appRoot, 'ops/systemd', SERVICE_NAME),
     path.join(systemdDir, SERVICE_NAME),
     fsImpl,
-    spawnImpl
+    spawnImpl,
+    appRoot
   );
   const { changed: timerUnitChanged } = installUnit(
     path.join(appRoot, 'ops/systemd', TIMER_NAME),

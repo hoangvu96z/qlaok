@@ -17,6 +17,7 @@ import {
   OwnerSessionVersionUnavailableError,
   ownerSessionVersionUnavailableResponse,
   revokeOwnerSessionFromRequest,
+  staffSessionUnavailableResponse,
   verifyRequestUser,
   verifyRequestSessionUser,
 } from '@/lib/server-auth';
@@ -454,6 +455,7 @@ export async function GET(req: Request) {
         shopId: boundShopId,
         sessionVersion: verified.sv,
       });
+      if (staffCheck.failureReason === 'unavailable') return staffSessionUnavailableResponse();
       if (!staffCheck.active || !staffCheck.membership) {
         return NextResponse.json(
           { authenticated: false, code: 'STAFF_SESSION_REVOKED' },
@@ -756,6 +758,7 @@ export async function POST(req: Request) {
           shopId: boundShopId,
           sessionVersion: preVerifiedSyncSession.sv,
         });
+        if (staffCheck.failureReason === 'unavailable') return staffSessionUnavailableResponse();
         if (!staffCheck.active || !staffCheck.membership) {
           return NextResponse.json(
             {

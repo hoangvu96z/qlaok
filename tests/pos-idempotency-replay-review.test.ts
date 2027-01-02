@@ -686,6 +686,53 @@ test('POST /api/orders POS idempotent replay: recovers committed order after pri
       'INSUFFICIENT_SHOP_PERMISSION'
     );
 
+    // A cashier authorized only for Shop 1 cannot create a POS order in Shop 2.
+    // Verify authorization rejects before touching Shop 2's order or inventory rows.
+    const shopTwoBefore = await db.query<{
+      order_count: number;
+      stock_quantity: number;
+      sold_count: number;
+    }>(`
+      SELECT
+        (SELECT count(*)::int FROM orders WHERE shop_id = 'pos-shop-2') AS order_count,
+        (SELECT stock_quantity FROM items WHERE id = 'item-pos-2') AS stock_quantity,
+        (SELECT sold_count FROM items WHERE id = 'item-pos-2') AS sold_count
+    `);
+    const crossShopPosPayload = {
+      ...basePayload,
+      shop_id: 'pos-shop-2',
+      idempotency_key: 'pos-web:pos-shop-2:m9xyz:cross-shop-attempt',
+      items: [
+        {
+          ...basePayload.items[0],
+          item_id: 'item-pos-2',
+          name_vi: 'Trà đào',
+        },
+      ],
+    };
+    const crossShopPosRes = await postOrders(
+      new Request('http://localhost:3000/api/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cashierAToken}`,
+        },
+        body: JSON.stringify(crossShopPosPayload),
+      })
+    );
+    assert.equal(crossShopPosRes.status, 403);
+    const shopTwoAfter = await db.query<{
+      order_count: number;
+      stock_quantity: number;
+      sold_count: number;
+    }>(`
+      SELECT
+        (SELECT count(*)::int FROM orders WHERE shop_id = 'pos-shop-2') AS order_count,
+        (SELECT stock_quantity FROM items WHERE id = 'item-pos-2') AS stock_quantity,
+        (SELECT sold_count FROM items WHERE id = 'item-pos-2') AS sold_count
+    `);
+    assert.deepEqual(shopTwoAfter.rows, shopTwoBefore.rows);
+
     // 3. Initial POS order commits cleanly for Cashier A
     const createRes = await postOrders(
       new Request('http://localhost:3000/api/orders', {

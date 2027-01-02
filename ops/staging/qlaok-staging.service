@@ -7,11 +7,11 @@ Wants=network-online.target qlaok-staging-postgrest.service qlaok-staging-garage
 Type=simple
 User=qlaok-deploy
 Group=qlaok-deploy
-WorkingDirectory=/var/www/qlaok.vunph.io.vn
+WorkingDirectory=@APP_ROOT@
 EnvironmentFile=/etc/qlaok-staging/app.env
 Environment=NODE_ENV=production
 Environment=PORT=3105
-ExecStart=/opt/qlaok-staging/node/bin/node /var/www/qlaok.vunph.io.vn/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3105
+ExecStart=/opt/qlaok-staging/node/bin/node @APP_ROOT@/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3105
 Restart=on-failure
 RestartSec=3
 KillSignal=SIGTERM
@@ -21,7 +21,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
-ReadWritePaths=/var/www/qlaok.vunph.io.vn/.next
+ReadWritePaths=@APP_ROOT@/.next
 
 [Install]
 WantedBy=multi-user.target

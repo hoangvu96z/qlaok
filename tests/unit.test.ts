@@ -3010,7 +3010,7 @@ describe('Suite 9: Shop Memberships, Shared Quote/Discount, Payment Lifecycle & 
       const postCancelEditJson = await postCancelEditRes.json();
       assert.equal(postCancelEditJson.code, 'ORDER_ALREADY_ACCEPTED');
 
-      // 9. Repeated cancel on already-cancelled order is also rejected (409) and does NOT restock again
+      // 9. Repeated identical cancel on already-cancelled order is idempotent (200), does NOT restock again, and does NOT duplicate audit log
       const repeatCancelRes = await ordersPatch(
         new Request('http://localhost:3000/api/orders', {
           method: 'PATCH',
@@ -3022,7 +3022,9 @@ describe('Suite 9: Shop Memberships, Shared Quote/Discount, Payment Lifecycle & 
           }),
         })
       );
-      assert.equal(repeatCancelRes.status, 409);
+      assert.equal(repeatCancelRes.status, 200);
+      const repeatCancelJson = await repeatCancelRes.json();
+      assert.equal(repeatCancelJson.order.status, 'cancelled');
       enriched = enrichItemsWithInventory(
         SEED_ITEMS.filter((i) => i.id === testItemId)
       );
@@ -3030,6 +3032,21 @@ describe('Suite 9: Shop Memberships, Shared Quote/Discount, Payment Lifecycle & 
         enriched[0].stock_quantity,
         10,
         'Stock must remain 10 (not restored more than once)'
+      );
+      const auditAfterReplay = fs.readFileSync(tempAuditLogFile, 'utf8');
+      const replayAuditLines = auditAfterReplay
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+      const cancelAuditsAfterReplay = replayAuditLines.filter(
+        (entry) =>
+          entry.orderId === created!.id && entry.action === 'customer_cancel_order'
+      );
+      assert.equal(
+        cancelAuditsAfterReplay.length,
+        1,
+        'Audit log must contain exactly one customer_cancel_order record after replay'
       );
 
       // 10. Also assert that if an order were already preparing or paid, guest cancellation would be rejected (409)
@@ -3578,6 +3595,8 @@ describe('Guest flow: opening hours (timezone + overnight), SHOP_CLOSED, error l
   });
 
   test('G.6 localizeGuestOrderError maps server codes to localized text and never leaks raw CODE strings', () => {
+    assert.match(localizeGuestOrderError({ code: 'INVALID_OPTION' }, 'vi'), /Tùy chọn.*xóa món.*chọn lại/);
+    assert.match(localizeGuestOrderError({ code: 'REQUIRED_OPTION' }, 'en'), /option.*Remove.*again/i);
     const ko = getGuestOrderLabels('ko');
     assert.equal(localizeGuestOrderError({ code: 'ITEM_UNAVAILABLE' }, 'ko'), ko.errorItemUnavailable);
     assert.equal(localizeGuestOrderError({ error: 'ITEM_UNAVAILABLE: Món "Phở" hiện đã tạm hết hàng.' }, 'vi'), getGuestOrderLabels('vi').errorItemUnavailable);
@@ -7878,77 +7897,101 @@ describe('Suite 25: Catalog owner quota and dbUpsertItem plan limits', () => {
     }
   });
 
-  test('25.9 DashboardCatalogPage UI quota display uses ownerPlan and ignores useDashboard profile.plan', () => {
-    const ssrScript = `
-      import { registerHooks } from "node:module";
-      import React from "react";
-      import { renderToStaticMarkup } from "react-dom/server";
+  test('25.9 DashboardCatalogPage UI quota display uses authoritative activeShopPlan and ignores useDashboard profile.plan', () => {
+    const runSsrCase = (dashboardSource: string) => {
+      const ssrScript = `
+        import { registerHooks } from "node:module";
+        import React from "react";
+        import { renderToStaticMarkup } from "react-dom/server";
 
-      registerHooks({
-        load(url, context, next) {
-          if (url.includes("dashboard-context")) {
-            return {
-              format: "module",
-              shortCircuit: true,
-              source: "export function useDashboard() { return { activeShop: { id: 'shop-test-ui', name: 'UI Shop', vertical: 'fnb' }, profile: { id: 'owner-unrelated', plan: 'premium' } }; }",
-            };
+        registerHooks({
+          load(url, context, next) {
+            if (url.includes("dashboard-context")) {
+              return {
+                format: "module",
+                shortCircuit: true,
+                source: ${JSON.stringify(dashboardSource)},
+              };
+            }
+            return next(url, context);
           }
-          return next(url, context);
-        }
-      });
+        });
 
-      const { default: CatalogPage } = await import("./src/app/(dashboard)/dashboard/catalog/page.tsx");
-      const html = renderToStaticMarkup(React.createElement(CatalogPage));
-      console.log(JSON.stringify({
-        hasPremium: html.includes("Gói Cao Cấp (Premium)"),
-        hasFree: html.includes("Gói Khởi Đầu (Free)"),
-        hasUnlimited: html.includes("Không giới hạn"),
-        hasFreeCap: html.includes("5 món"),
-      }));
-    `;
+        const { default: CatalogPage } = await import("./src/app/(dashboard)/dashboard/catalog/page.tsx");
+        const html = renderToStaticMarkup(React.createElement(CatalogPage));
+        console.log(JSON.stringify({
+          hasQuotaNotice: html.includes("catalog-plan-quota-notice"),
+          hasPremium: html.includes("Gói Cao Cấp (Premium)"),
+          hasFree: html.includes("Gói Khởi Đầu (Free)"),
+          hasUnlimited: html.includes("Không giới hạn"),
+          hasFreeCap: html.includes("5 món"),
+        }));
+      `;
 
-    const rawOut = execFileSync(
-      process.execPath,
-      [
-        '--experimental-strip-types',
-        '--import',
-        './tests/register-ts.mjs',
-        '--import',
-        './tests/tsx-review-loader.mjs',
-        '--input-type=module',
-        '-e',
-        ssrScript,
-      ],
-      { cwd: process.cwd(), encoding: 'utf8', timeout: 30000 }
-    );
+      const rawOut = execFileSync(
+        process.execPath,
+        [
+          '--experimental-strip-types',
+          '--import',
+          './tests/register-ts.mjs',
+          '--import',
+          './tests/tsx-review-loader.mjs',
+          '--input-type=module',
+          '-e',
+          ssrScript,
+        ],
+        { cwd: process.cwd(), encoding: 'utf8', timeout: 30000 }
+      );
 
-    const { hasPremium, hasFree, hasUnlimited, hasFreeCap } = JSON.parse(rawOut.trim()) as {
-      hasPremium: boolean;
-      hasFree: boolean;
-      hasUnlimited: boolean;
-      hasFreeCap: boolean;
+      return JSON.parse(rawOut.trim()) as {
+        hasQuotaNotice: boolean;
+        hasPremium: boolean;
+        hasFree: boolean;
+        hasUnlimited: boolean;
+        hasFreeCap: boolean;
+      };
     };
 
+    // Case A: Unresolved activeShopPlan + Premium unrelated profile -> never shows Premium OR fake Free fallback
+    const unresolved = runSsrCase(
+      "export function useDashboard() { return { activeShop: { id: 'shop-test-ui', name: 'UI Shop', vertical: 'fnb' }, activeShopPlan: null, profile: { id: 'owner-unrelated', plan: 'premium' } }; }"
+    );
+    assert.equal(unresolved.hasQuotaNotice, false);
+    assert.equal(unresolved.hasPremium, false);
+    assert.equal(unresolved.hasFree, false);
+
+    // Case B: Authoritative activeShopPlan='free' + Premium profile -> displays Free 5-item cap and ignores profile.plan
+    const freeShop = runSsrCase(
+      "export function useDashboard() { return { activeShop: { id: 'shop-test-ui', name: 'UI Shop', vertical: 'fnb' }, activeShopPlan: 'free', profile: { id: 'owner-unrelated', plan: 'premium' } }; }"
+    );
     assert.equal(
-      hasPremium,
+      freeShop.hasPremium,
       false,
       'DashboardCatalogPage must never show Premium from useDashboard().profile.plan'
     );
     assert.equal(
-      hasUnlimited,
+      freeShop.hasUnlimited,
       false,
-      'DashboardCatalogPage must not show unlimited items when ownerPlan is not premium'
+      'DashboardCatalogPage must not show unlimited items when activeShopPlan is free'
     );
     assert.equal(
-      hasFree,
+      freeShop.hasFree,
       true,
-      'DashboardCatalogPage must display Free ownerPlan quota label'
+      'DashboardCatalogPage must display Free activeShopPlan quota label'
     );
     assert.equal(
-      hasFreeCap,
+      freeShop.hasFreeCap,
       true,
       'DashboardCatalogPage must display Free 5-item quota limit'
     );
+
+    // Case C: Staff with profile.plan='free' at authoritative activeShopPlan='premium' shop -> displays Premium unlimited
+    const staffAtPremiumShop = runSsrCase(
+      "export function useDashboard() { return { activeShop: { id: 'shop-test-ui', name: 'UI Shop', vertical: 'fnb' }, activeShopPlan: 'premium', profile: { id: 'staff-acct-1', account_type: 'staff', plan: 'free' } }; }"
+    );
+    assert.equal(staffAtPremiumShop.hasPremium, true);
+    assert.equal(staffAtPremiumShop.hasUnlimited, true);
+    assert.equal(staffAtPremiumShop.hasFree, false);
   });
 });
 
